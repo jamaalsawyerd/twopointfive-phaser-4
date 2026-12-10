@@ -872,12 +872,8 @@ const config: Phaser.Types.Core.GameConfig = {
     // TpfExtern.render) leaves the filter framebuffer incomplete and the screen renders black.
     // The game uses no stencil-based features (Geometry masks), so this is safe.
     stencil: false,
-    // Register the example wavy world filter's render node. The runtime uses the map value as the
-    // node constructor directly (the RenderNodesConfig type is cast away to match that).
-    renderNodes: { [WAVY_FILTER_NODE]: FilterWavyRenderNode } as unknown as Record<
-      string,
-      Phaser.Types.Core.RenderNodesConfig
-    >,
+    // Register the example wavy world filter's render node.
+    renderNodes: { [WAVY_FILTER_NODE]: FilterWavyRenderNode },
   },
   plugins: {
     global: [{ key: 'TwoPointFivePlugin', plugin: TwoPointFivePlugin, start: true }],
