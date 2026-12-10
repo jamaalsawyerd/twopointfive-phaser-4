@@ -176,8 +176,25 @@ export class TPFQuadBatchNode extends Phaser.Renderer.WebGL.RenderNodes.RenderNo
    */
   registerMaterial(key: string, config: TPFMaterialConfig): void {
     this._materials.set(key, config);
-    this._suites.delete(`${key}|plain`);
-    this._suites.delete(`${key}|fog`);
+    this._deleteSuite(`${key}|plain`);
+    this._deleteSuite(`${key}|fog`);
+  }
+
+  /** Frees a cached program and VAO, including from the lists Phaser rebuilds after a context loss. */
+  _deleteSuite(suiteKey: string): void {
+    const suite = this._suites.get(suiteKey);
+    if (!suite) return;
+    const renderer = this.phaserRenderer;
+    // Phaser has no deleteVAO(), so this does what its other delete methods do.
+    if (this._activeSuite === suite) {
+      this._activeSuite = null;
+      // null unbinds; the typings leave it out.
+      renderer.glWrapper.updateVAO({ vao: null as unknown as undefined });
+    }
+    Phaser.Utils.Array.Remove(renderer.glVAOWrappers, suite.vao);
+    suite.vao.destroy();
+    renderer.deleteProgram(suite.program);
+    this._suites.delete(suiteKey);
   }
 
   hasMaterial(key: string): boolean {
@@ -202,7 +219,14 @@ export class TPFQuadBatchNode extends Phaser.Renderer.WebGL.RenderNodes.RenderNo
     const renderer = this.phaserRenderer;
     const program = renderer.createProgram(VertexShader, composeFragmentShader(material, fog));
     program.setUniform('texture', 0);
-    const vao = new Phaser.Renderer.WebGL.Wrappers.WebGLVAOWrapper(renderer, program, undefined, [this.vertexLayout!]);
+    // Made by the renderer, not constructed here: after a context loss Phaser only rebuilds the wrappers it
+    // made itself. The typings wrongly require an index buffer and describe the layouts as plain objects.
+    const createVAO = renderer.createVAO.bind(renderer) as unknown as (
+      program: TPFProgram,
+      indexBuffer: null,
+      layouts: Phaser.Renderer.WebGL.Wrappers.WebGLVertexBufferLayoutWrapper[],
+    ) => Phaser.Renderer.WebGL.Wrappers.WebGLVAOWrapper;
+    const vao = createVAO(program, null, [this.vertexLayout!]);
     suite = { program, vao };
     this._suites.set(suiteKey, suite);
     return suite;

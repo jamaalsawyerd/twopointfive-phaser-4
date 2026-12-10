@@ -557,8 +557,9 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
   _destroyWorldTarget(): void {
     const target = this._worldTarget;
     if (!target) return;
-    target.framebuffer.destroy();
-    target.texture.destroy();
+    // Through the renderer, which also drops it from the list it rebuilds after a context loss; a destroyed
+    // framebuffer left in that list throws there and stops the recovery. This deletes its texture too.
+    this.renderer?.phaserRenderer.deleteFramebuffer(target.framebuffer);
     this._worldTarget = null;
   }
 
