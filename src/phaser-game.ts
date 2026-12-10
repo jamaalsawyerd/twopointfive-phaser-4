@@ -1,5 +1,5 @@
 /**
- * Main Phaser scene: preload, create (level, player, weapon, HUD, input, TpfExtern), and update (input to player, tpf.update, spawn).
+ * Main Phaser scene: preload, create (level, player, weapon, HUD, input, world Image), and update (input to player, tpf.update, spawn).
  * Death and damage are proactive (showDeathAnim, HudBlood.show). HUD text is updated via scene callbacks from player/weapon/blob.
  */
 import Phaser from 'phaser';
@@ -79,7 +79,7 @@ const CONTROLS_HELP: { keys: string; action: string }[] = [
   { keys: 'B', action: '8-way sprites' },
 ];
 
-/** Single scene: loads level into tpf, creates player and weapon, HUD, pointer lock, and TpfExtern. */
+/** Single scene: loads level into tpf, creates player and weapon, HUD, pointer lock, and the world Image. */
 export class MainScene extends Phaser.Scene {
   declare tpf: TwoPointFiveScenePlugin;
 
@@ -103,7 +103,6 @@ export class MainScene extends Phaser.Scene {
   _deathMessageShown: boolean;
   _deathText: Phaser.GameObjects.Text | null;
 
-  _tpfExtern: Phaser.GameObjects.Extern | null;
   _hudHealthIcon: Phaser.GameObjects.Image | null;
   _hudHealthText: Phaser.GameObjects.Text | null;
   _hudAmmoIcon: Phaser.GameObjects.Image | null;
@@ -149,7 +148,6 @@ export class MainScene extends Phaser.Scene {
     this._deathMessageShown = false;
     this._deathText = null;
 
-    this._tpfExtern = null;
     this._hudHealthIcon = null;
     this._hudHealthText = null;
     this._hudAmmoIcon = null;
@@ -372,7 +370,7 @@ export class MainScene extends Phaser.Scene {
       if (cam && !player) cam.setPosition(1010, 818, 0);
     }
 
-    this._tpfExtern = tpf.createExtern();
+    tpf.createWorldImage();
 
     const hudStyle: Phaser.Types.GameObjects.Text.TextStyle = {
       fontFamily: '"Fredoka One", Arial, sans-serif',
@@ -460,7 +458,7 @@ export class MainScene extends Phaser.Scene {
     tpf.events.on('viewchange', this.layoutHud, this);
 
     // Example: press F to toggle the wavy filter. Demonstrates adding a custom GLSL shader via the
-    // Phaser 4 Filters hook. It is applied both to the world (the Extern) and to the first-person
+    // Phaser 4 Filters hook. It is applied both to the world (an Image) and to the first-person
     // weapon (a separate HUD Phaser Image) so they share the wavy look, while the 2D HUD text stays
     // crisp. A Phaser filter only affects the GameObject it is enabled on, so each target needs its
     // own controller. Controllers belong to per-run filter cameras, so they are recreated after a
@@ -499,9 +497,9 @@ export class MainScene extends Phaser.Scene {
       // Turning on needs no work here: the per-frame sweep in update() applies the material.
     });
 
-    // Example: press R to cycle the world's internal resolution. The 2.5D world renders into an
-    // off-screen target at the chosen size and is scaled onto its on-screen rectangle, while the
-    // HUD text and weapon stay crisp at canvas resolution — note how the readouts below never get
+    // Example: press R to cycle the world's internal resolution. The 2.5D world renders at the chosen
+    // size and its Image is scaled to fill the world's rectangle on screen, while the HUD text and
+    // weapon stay crisp at canvas resolution — note how the readouts below never get
     // chunky. The last step renders at double resolution and downsamples, which is supersampling:
     // a cheap anti-alias rather than a retro look.
     this._resolutionStep = 0;
@@ -517,7 +515,7 @@ export class MainScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-F', (event: KeyboardEvent) => {
       // Ignore browser auto-repeat while the key is held; a toggle must fire once per press.
       if (event.repeat) return;
-      // World (the Extern).
+      // World.
       const worldFilters = this.tpf.enableWorldFilters();
       if (worldFilters) {
         if (this._wavyFilter) {
@@ -529,7 +527,7 @@ export class MainScene extends Phaser.Scene {
       }
 
       // First-person weapon (a separate Phaser Image, so it needs its own filter). Force the
-      // filter into context focus so it renders in screen space (like the world Extern) instead of
+      // filter into context focus so it renders in screen space (like the world) instead of
       // the weapon's local space; otherwise the waves ride along as the weapon bobs. This also
       // makes the weapon's wave phase match the world's.
       const weaponImage = this._player?.currentWeapon?.phaserImage;
@@ -866,12 +864,6 @@ const config: Phaser.Types.Core.GameConfig = {
   },
   render: {
     antialias: false,
-    // Disable stencil so Phaser's off-screen framebuffers (used by world Filters) are color-only.
-    // This is a WebGL1 context, where a separate depth renderbuffer cannot coexist with a stencil
-    // attachment on one framebuffer; without this, attaching the world depth buffer (see
-    // TpfExtern.render) leaves the filter framebuffer incomplete and the screen renders black.
-    // The game uses no stencil-based features (Geometry masks), so this is safe.
-    stencil: false,
     // Register the example wavy world filter's render node.
     renderNodes: { [WAVY_FILTER_NODE]: FilterWavyRenderNode },
   },

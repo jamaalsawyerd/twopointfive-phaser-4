@@ -157,20 +157,8 @@ class Renderer {
   }
 
   prepare(): void {
-    const gl = this.gl;
-    const glWrapper = this.phaserRenderer.glWrapper;
-    glWrapper.updateDepthTest({ depthTest: this.depthTest });
-    glWrapper.updateBlend(
-      glState({
-        blend: {
-          enabled: true,
-          color: [0, 0, 0, 0],
-          equation: [gl.FUNC_ADD, gl.FUNC_ADD],
-          func: [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA],
-        },
-      }),
-    );
-    this._additive = false;
+    this.phaserRenderer.glWrapper.updateDepthTest({ depthTest: this.depthTest });
+    this._setBlend(false);
     this._setDepthWrite(true);
     this.node.activate(this.node.activeMaterial, true);
     this._applyMaterialState(this.node.activeMaterial);
@@ -196,16 +184,23 @@ class Renderer {
     this._setDepthWrite(config?.depthWrite !== false);
   }
 
+  /**
+   * Sets alpha or additive blending. Colours are straight alpha, but the target holds premultiplied alpha,
+   * as Phaser expects of a texture, so both build up the target's alpha. Over an empty part of the world an
+   * additive sprite therefore covers what is behind the world instead of adding to it: adding would need
+   * the target's alpha left at 0, and Phaser draws nothing where a texture's alpha is 0.
+   */
   _setBlend(additive: boolean): void {
     const gl = this.gl;
-    const dst = additive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA;
     this.phaserRenderer.glWrapper.updateBlend(
       glState({
         blend: {
           enabled: true,
           color: [0, 0, 0, 0],
           equation: [gl.FUNC_ADD, gl.FUNC_ADD],
-          func: [gl.SRC_ALPHA, dst, gl.SRC_ALPHA, dst],
+          func: additive
+            ? [gl.SRC_ALPHA, gl.ONE, gl.ONE, gl.ONE]
+            : [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA],
         },
       }),
     );

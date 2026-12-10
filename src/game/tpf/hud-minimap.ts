@@ -374,7 +374,7 @@ export class HudMinimap {
     this._layout();
     // Clip the window to a disc. An internal Mask stretches its texture over the object's filter
     // framebuffer, which Phaser sizes from the Container's setSize() (done in _layout); with no size set it
-    // would cover the whole camera instead. Masks are filters, so no stencil buffer is needed (the game has none).
+    // would cover the whole camera instead. Masks are filters, so no stencil buffer is needed.
     this._window.enableFilters();
     this._window.filters?.internal.addMask(KEY.disc);
     this._applyLayers();

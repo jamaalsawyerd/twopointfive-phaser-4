@@ -233,7 +233,7 @@ export function fitRect(canvasWidth: number, canvasHeight: number, aspect: numbe
 
 /**
  * The resolution the world is rendered at before being scaled into `world`. `resolution` wins over
- * `scale`; with neither, the world renders at its on-screen size and no off-screen pass is needed.
+ * `scale`; with neither, the world renders at its on-screen size.
  *
  * The internal size does not have to share the world's aspect ratio. The projection always uses the
  * world's ratio, so a mismatch changes how densely each axis is sampled (softer on one axis) rather
@@ -259,7 +259,7 @@ export function internalSizeFor(state: TPFViewState, world: TPFRect): { width: n
 /**
  * Resolves the view state against a canvas size. With `aspect` set the world occupies a centred
  * rectangle of that ratio; otherwise it fills the canvas. With `resolution` or `scale` set the world
- * renders off-screen at that size and is scaled into its rectangle.
+ * renders at that size and is scaled into its rectangle.
  */
 export function resolveView(state: TPFViewState, canvasWidth: number, canvasHeight: number): TPFResolvedView {
   const width = Math.max(1, Math.floor(canvasWidth));

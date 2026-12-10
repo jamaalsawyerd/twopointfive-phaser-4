@@ -1,13 +1,12 @@
 /**
- * Phaser integration: scene plugin (scene.tpf) and TpfExtern game object. The plugin loads levels,
- * runs entity updates from the Phaser scene lifecycle, and provides renderToGL for the Extern.
+ * Phaser integration: the global plugin and the scene plugin (scene.tpf). The scene plugin loads levels,
+ * runs entity updates from the Phaser scene lifecycle, and renders the world for its TpfWorldImage.
  */
 import Phaser from 'phaser';
 import * as TPF from './index.ts';
 import type { ImageInfo, TilesetInfo, EntityContext, TPFTexture, TPFViewConfig, TPFResolvedView } from './types.ts';
 import { DEFAULT_VIEW_STATE, mergeViewConfig, resolveView } from './view.ts';
 import type { TPFViewState } from './view.ts';
-import Quad from './renderer/quad.ts';
 import type { LightMapPixels } from './world/light-map.ts';
 import type Renderer from './renderer/renderer.ts';
 import type PerspectiveCamera from './renderer/perspective-camera.ts';
@@ -19,7 +18,7 @@ import TwoPointFiveInputController from './input-controller.ts';
 import { LegacyWebGLRenderAdapter } from './render-adapter.ts';
 import TwoPointFiveSoundController from './sound-controller.ts';
 import TwoPointFiveTimeController from './time-controller.ts';
-import { glState } from './renderer/renderer.ts';
+import TpfWorldImage from './world-image.ts';
 import type { TPFRenderAdapter } from './render-adapter.ts';
 import type Animation from './animation.ts';
 import type TPFEntity from './entity.ts';
@@ -31,89 +30,10 @@ declare module 'phaser' {
   }
 }
 
-/** Material key for the full-screen pass that scales the off-screen world onto the screen. */
-const BLIT_MATERIAL = { key: '__tpf_blit' };
-
-/**
- * Identity matrices for the blit. With no view or projection transform, the blit quad's vertices are
- * already in normalised device coordinates, so a 2x2 quad centred on the origin exactly covers the
- * current GL viewport — which is set to the world rectangle, placing the blit without extra maths.
- */
-const IDENTITY_MATRIX = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-
-/** The off-screen colour+depth target the world renders into when its resolution differs. */
-interface WorldTarget {
-  texture: TPFTexture;
-  framebuffer: Phaser.Renderer.WebGL.Wrappers.WebGLFramebufferWrapper;
-  width: number;
-  height: number;
-  filter: 'nearest' | 'linear';
-}
-
 type PhaserTextureInput =
   | string
   | Phaser.Textures.Texture
   | { getSourceImage?(): HTMLImageElement | HTMLCanvasElement };
-
-/**
- * TpfExtern is a Phaser.GameObjects.Extern that renders the TwoPointFive
- * 2.5D world as part of the Phaser scene graph.
- */
-class TpfExtern extends Phaser.GameObjects.Extern {
-  _tpf: TwoPointFiveScenePlugin;
-
-  constructor(scene: Phaser.Scene, tpfPlugin: TwoPointFiveScenePlugin) {
-    super(scene);
-    this._tpf = tpfPlugin;
-  }
-
-  render(
-    phaserRenderer: Phaser.Renderer.WebGL.WebGLRenderer,
-    drawingContext: Phaser.Renderer.WebGL.DrawingContext,
-    _calcMatrix: Phaser.GameObjects.Components.TransformMatrix,
-    _displayList: Phaser.GameObjects.GameObject[],
-    _displayListIndex: number,
-  ): void {
-    const tpf = this._tpf;
-    if (!tpf) return;
-
-    // Bind the DrawingContext framebuffer so the 2.5D world renders into Phaser's render
-    // target. This is what lets Phaser Filters enabled on this Extern (see the plugin's
-    // enableWorldFilters) post-process the world output the idiomatic Phaser 4 way.
-    phaserRenderer.glWrapper.updateBindingsFramebuffer(
-      {
-        bindings: { framebuffer: drawingContext.framebuffer },
-      } as unknown as Phaser.Types.Renderer.WebGL.WebGLGlobalParameters,
-      true,
-    );
-
-    const gl = phaserRenderer.gl;
-
-    // A non-null webGLFramebuffer means we are rendering into an off-screen target (e.g. an active
-    // world filter). Phaser allocates those framebuffers color-only (no depth attachment), which
-    // would break the world's depth testing and make geometry/entities draw through each other.
-    // Attach a managed depth buffer for the duration of this render, then detach it so Phaser's
-    // pooled framebuffer is left exactly as we found it. The main canvas already has depth.
-    const framebuffer = drawingContext.framebuffer as unknown as { webGLFramebuffer: WebGLFramebuffer | null } | null;
-    // When the world renders at its own resolution it uses its own target, which already carries a
-    // depth attachment — the filter framebuffer then only receives the flat blit and needs none.
-    const needsDepth = !!framebuffer?.webGLFramebuffer && !tpf.getView().offscreen;
-    if (needsDepth) {
-      tpf._attachFilterDepthBuffer(gl, drawingContext.width, drawingContext.height);
-    }
-
-    // Render at the DrawingContext's size rather than the canvas size: a filter that requests
-    // padding (blur, glow) renders into a larger context, and the viewport must agree with the
-    // depth buffer attached just above or the two disagree about the render target's size.
-    // Filters with padding also offset the scene within that context; the world rectangle is
-    // centred in it, which is exact for the symmetric padding the built-in filters produce.
-    tpf.renderToGL(gl, drawingContext.width, drawingContext.height, drawingContext.framebuffer);
-
-    if (needsDepth) {
-      tpf._detachFilterDepthBuffer(gl);
-    }
-  }
-}
 
 /**
  * Global plugin: registers the scene plugin and exposes TPF.
@@ -194,12 +114,9 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
   inputController: TwoPointFiveInputController | null;
   soundController: TwoPointFiveSoundController | null;
   timeController: TwoPointFiveTimeController | null;
-  extern: TpfExtern | null;
-  _filterDepthBuffer: WebGLRenderbuffer | null;
-  _filterDepthWidth: number;
-  _filterDepthHeight: number;
-  _worldTarget: WorldTarget | null;
-  _blitQuad: Quad | null;
+  worldImage: TpfWorldImage | null;
+  /** The camera draw() shows the world through. */
+  _drawCamera: Phaser.Cameras.Scene2D.Camera | null;
   /** Set once the scene uses the engine; see enable(). */
   _enabled: boolean;
 
@@ -226,12 +143,8 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     this.inputController = null;
     this.soundController = null;
     this.timeController = null;
-    this.extern = null;
-    this._filterDepthBuffer = null;
-    this._filterDepthWidth = 0;
-    this._filterDepthHeight = 0;
-    this._worldTarget = null;
-    this._blitQuad = null;
+    this.worldImage = null;
+    this._drawCamera = null;
     this._enabled = false;
   }
 
@@ -286,6 +199,7 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     if (this.camera) this.camera.updateProjection(view.fov.vertical, view.aspect, view.near, view.far);
 
     if (!previous || JSON.stringify(previous) !== JSON.stringify(view)) {
+      this.worldImage?.layout(view);
       this.events.emit('viewchange', view);
     }
     return view;
@@ -305,7 +219,7 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
    * on (including after restarts) runs entity updates, input, sound and the timer clock with the scene.
    * Every scene gets a plugin instance, but only scenes that use the 2.5D world should pay for it, and
    * only one should drive the shared TPFTimer clock and pointer-lock input, so nothing starts until a
-   * scene calls this. getRenderer(), createExtern(), loadLevel() and the other entry points call it.
+   * scene calls this. getRenderer(), createWorldImage(), loadLevel() and the other entry points call it.
    */
   enable(): void {
     if (this._enabled) return;
@@ -343,9 +257,6 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     this.renderer.setSize(view.internal.width, view.internal.height);
     this.camera = new tpf.PerspectiveCamera(view.fov.vertical, view.aspect, view.near, view.far);
     this.camera.depthTest = true;
-    // The blit keeps every texel: the base shader's alpha discard exists to stop billboard cutouts
-    // writing depth, which is meaningless for a full-screen copy and would punch holes in it.
-    this.renderer.registerMaterial(BLIT_MATERIAL.key, { alphaDiscard: false });
     this.gameState = new tpf.GameState(this._getGameContext());
     this._applyView();
   }
@@ -478,194 +389,67 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     this.gameState.updateBackgroundAnims();
   }
 
-  createExtern(): TpfExtern {
+  /**
+   * Adds the 2.5D world to the scene as a Game Object; Game Objects added after it draw on top. A scene
+   * has one, which is destroyed with everything else in it on shutdown, so call this from create().
+   */
+  createWorldImage(): TpfWorldImage {
+    return this.scene.add.existing(this._newWorldImage());
+  }
+
+  getWorldImage(): TpfWorldImage | null {
+    return this.worldImage;
+  }
+
+  /** @deprecated Use createWorldImage(). The world is an Image now, not an Extern. */
+  createExtern(): TpfWorldImage {
+    return this.createWorldImage();
+  }
+
+  /** @deprecated Use getWorldImage(). */
+  getExtern(): TpfWorldImage | null {
+    return this.worldImage;
+  }
+
+  _newWorldImage(): TpfWorldImage {
     this.enable();
-    const ext = new TpfExtern(this.scene, this);
-    this.scene.add.existing(ext);
-    this.extern = ext;
-    return ext;
-  }
-
-  getExtern(): TpfExtern | null {
-    return this.extern;
-  }
-
-  /**
-   * Attach a managed depth renderbuffer to the currently bound framebuffer, sized to match it.
-   * Used by TpfExtern when the world renders into a color-only off-screen filter framebuffer, so
-   * depth testing (and therefore wall/entity occlusion) keeps working while a world filter is active.
-   */
-  _attachFilterDepthBuffer(gl: WebGLRenderingContext, width: number, height: number): void {
-    if (!this._filterDepthBuffer || this._filterDepthWidth !== width || this._filterDepthHeight !== height) {
-      if (this._filterDepthBuffer) gl.deleteRenderbuffer(this._filterDepthBuffer);
-      this._filterDepthBuffer = gl.createRenderbuffer();
-      gl.bindRenderbuffer(gl.RENDERBUFFER, this._filterDepthBuffer);
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height);
-      gl.bindRenderbuffer(gl.RENDERBUFFER, null);
-      this._filterDepthWidth = width;
-      this._filterDepthHeight = height;
-    }
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this._filterDepthBuffer);
-  }
-
-  _detachFilterDepthBuffer(gl: WebGLRenderingContext): void {
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null);
+    this.worldImage?.destroy();
+    const image = new TpfWorldImage(this.scene, this);
+    image.once(Phaser.GameObjects.Events.DESTROY, () => {
+      if (this.worldImage === image) this.worldImage = null;
+    });
+    this.worldImage = image;
+    return image;
   }
 
   /**
-   * Returns the off-screen colour+depth target for the given size, creating or recreating it when
-   * the size or filtering changes. Both resources are Phaser-managed, so context loss is handled by
-   * the same machinery as every other engine texture.
-   */
-  _ensureWorldTarget(width: number, height: number, filter: 'nearest' | 'linear'): WorldTarget | null {
-    if (!this.renderer) return null;
-    const existing = this._worldTarget;
-    if (existing?.width === width && existing.height === height && existing.filter === filter) {
-      return existing;
-    }
-    this._destroyWorldTarget();
-
-    const phaserRenderer = this.renderer.phaserRenderer;
-    const gl = this.renderer.gl;
-    const glFilter = filter === 'linear' ? gl.LINEAR : gl.NEAREST;
-    // flipY false: this texture is rendered into by GL rather than uploaded from an image, so it is
-    // already bottom-up and the blit's UVs are set to match.
-    const texture = phaserRenderer.createTexture2D(
-      0,
-      glFilter,
-      glFilter,
-      gl.CLAMP_TO_EDGE,
-      gl.CLAMP_TO_EDGE,
-      gl.RGBA,
-      // Null pixels allocates empty storage at width x height. Phaser's typings require an object
-      // here, but the runtime explicitly handles null (see WebGLTextureWrapper).
-      null as unknown as object,
-      width,
-      height,
-      false,
-      true,
-      false,
-    );
-    // addDepthBuffer: the world depth-tests against itself inside this target, so it needs its own
-    // depth attachment. (No stencil: WebGL1 cannot combine a separate depth and stencil renderbuffer.)
-    const framebuffer = phaserRenderer.createFramebuffer(texture, false, true);
-
-    this._worldTarget = { texture, framebuffer, width, height, filter };
-    return this._worldTarget;
-  }
-
-  _destroyWorldTarget(): void {
-    const target = this._worldTarget;
-    if (!target) return;
-    // Through the renderer, which also drops it from the list it rebuilds after a context loss; a destroyed
-    // framebuffer left in that list throws there and stops the recovery. This deletes its texture too.
-    this.renderer?.phaserRenderer.deleteFramebuffer(target.framebuffer);
-    this._worldTarget = null;
-  }
-
-  /**
-   * Draws the off-screen world onto the screen as one full-screen quad. The GL viewport is already
-   * the world rectangle, and the blit uses identity matrices, so the quad's normalised device
-   * coordinates land exactly on that rectangle with no further transform.
-   */
-  _blitWorldTarget(target: WorldTarget): void {
-    const renderer = this.renderer!;
-    if (!this._blitQuad) {
-      this._blitQuad = new Quad(2, 2);
-      // The default UVs compensate for Phaser's UNPACK_FLIP_Y uploads. A render target is written
-      // by GL bottom-up, so the blit samples it unflipped instead.
-      this._blitQuad.setUV(0, 0, 1, 1);
-      this._blitQuad.material = BLIT_MATERIAL;
-    }
-    this._blitQuad.texture = target.texture;
-
-    const glWrapper = renderer.phaserRenderer.glWrapper;
-    glWrapper.updateDepthTest({ depthTest: false });
-    renderer.depthTest = false;
-
-    renderer.node.setCamera(IDENTITY_MATRIX, IDENTITY_MATRIX);
-    renderer.pushQuad(this._blitQuad);
-    renderer.flush();
-  }
-
-  /**
-   * Enables Phaser Filters on the world Extern and returns its `internal`/`external` filter
+   * Enables Phaser Filters on the world Image and returns its `internal`/`external` filter
    * lists. Lets callers post-process the rendered 2.5D world the idiomatic Phaser 4 way, e.g.
    * `scene.tpf.enableWorldFilters()?.internal.addColorMatrix().grayscale()`. The lists also
    * accept custom `Phaser.Filters.Controller` subclasses for bespoke shaders. Returns null if
-   * the Extern has not been created yet (call after createExtern).
+   * the Image has not been created yet (call after createWorldImage).
    */
   enableWorldFilters(): Phaser.Types.GameObjects.FiltersInternalExternal | null {
-    if (!this.extern) return null;
-    this.extern.enableFilters();
-    return this.extern.filters;
+    if (!this.worldImage) return null;
+    // By default a filter runs at the Image's own size, which is the world's internal resolution. Run
+    // it at the canvas's instead, so an effect looks the same whatever resolution the world is at.
+    this.worldImage.enableFilters().setFiltersFocusContext(true);
+    return this.worldImage.filters;
   }
 
   /**
-   * Renders the world into whatever framebuffer is currently bound. Shared by the Extern path
-   * (renderToGL) and the standalone path (draw) so both stay in step; the caller is responsible
-   * for binding the target first.
-   *
-   * targetWidth/targetHeight default to the canvas size and exist so a caller rendering into a
-   * differently-sized target (a padded filter context) can say so. outputFramebuffer is the
-   * framebuffer to return to after an off-screen pass; null means the canvas.
+   * Draws the world into whatever Phaser drawing context is in use. Called by the world Image, which
+   * binds and clears its own.
    */
-  _renderWorld(
-    targetWidth?: number,
-    targetHeight?: number,
-    outputFramebuffer?: Phaser.Renderer.WebGL.Wrappers.WebGLFramebufferWrapper | null,
-  ): void {
-    if (!this.gameState || !this.renderer) return;
+  renderWorld(): void {
+    if (!this.gameState || !this.renderer || !this.camera) return;
     if (!this.renderer.whiteTexture) {
       this.renderer.whiteTexture = this._getTextureWrapper('__WHITE');
     }
 
-    // All GL state changes go through Phaser's state tracker (glWrapper), so nothing needs to be
-    // saved or restored by hand: the Extern render is followed by Phaser's RebindContext node,
-    // which re-establishes bindings from tracked state. Depth test and scissor are the exceptions —
-    // Phaser's 2D pass never sets them, so both are restored at the end of the pass.
-    const glWrapper = this.renderer.phaserRenderer.glWrapper;
-    const view = this.getView();
-    const width = targetWidth || view.canvas.width;
-    const height = targetHeight || view.canvas.height;
-
-    // Place the world rectangle in the render target. A filter that requests padding renders into a
-    // larger context and offsets the scene within it; the built-in padded filters (blur, glow) pad
-    // symmetrically, so centring the rectangle in the target lands it correctly and is exact when
-    // there is no padding at all.
-    const rect = view.world;
-    const offsetX = (width - view.canvas.width) / 2;
-    const offsetY = (height - view.canvas.height) / 2;
-    // GL's viewport and scissor are y-up from the bottom; TPFRect is y-down from the top so it can
-    // be used directly for Phaser HUD coordinates.
-    const glX = Math.round(rect.x + offsetX);
-    const glY = Math.round(height - (rect.y + offsetY + rect.height));
-    const coversTarget = glX === 0 && glY === 0 && rect.width === width && rect.height === height;
-
-    // When the world renders at its own resolution it goes into an off-screen target first, filling
-    // it completely, and is scaled onto the world rectangle afterwards.
-    const target = view.offscreen
-      ? this._ensureWorldTarget(view.internal.width, view.internal.height, view.filter)
-      : null;
-    if (!target) this._destroyWorldTarget();
-
-    if (target) {
-      glWrapper.updateBindingsFramebuffer(glState({ bindings: { framebuffer: target.framebuffer } }), true);
-      glWrapper.updateViewport(glState({ viewport: [0, 0, target.width, target.height] }));
-      glWrapper.updateScissorEnabled(glState({ scissor: { enable: false } }));
-    } else {
-      glWrapper.updateViewport(glState({ viewport: [glX, glY, rect.width, rect.height] }));
-      // gl.clear is bounded by the scissor box, not the viewport, so without this the world's colour
-      // and depth clear would wipe the whole target including the letterbox bars.
-      if (coversTarget) {
-        glWrapper.updateScissorEnabled(glState({ scissor: { enable: false } }));
-      } else {
-        glWrapper.updateScissor(glState({ scissor: { enable: true, box: [glX, glY, rect.width, rect.height] } }));
-      }
-    }
-
     this.renderer.prepare();
 
+    // Phaser has bound its own textures since the last world pass, so don't trust the cached one.
     this.renderer.texture = null;
     if (this.renderer.fog) {
       this.renderer.setFog(this.renderer.fog.color, this.renderer.fog.near, this.renderer.fog.far);
@@ -677,48 +461,32 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     this.renderAdapter.renderFrame({
       renderer: this.renderer,
       gameState: this.gameState,
-      camera: this.camera!,
+      camera: this.camera,
     });
 
-    if (target) {
-      // Back to the caller's framebuffer, then scale the target onto the world rectangle. The
-      // scissor matters here too: the blit quad covers the viewport exactly, but keeping the box
-      // means a stray sample can never touch the bars.
-      glWrapper.updateBindingsFramebuffer(glState({ bindings: { framebuffer: outputFramebuffer ?? null } }), true);
-      glWrapper.updateViewport(glState({ viewport: [glX, glY, rect.width, rect.height] }));
-      if (!coversTarget) {
-        glWrapper.updateScissor(glState({ scissor: { enable: true, box: [glX, glY, rect.width, rect.height] } }));
-      }
-      this._blitWorldTarget(target);
-    }
-
+    // All GL state goes through Phaser's tracker, so it needs no restoring by hand, except for what
+    // Phaser's 2D pipeline never sets: the depth test, and the depth mask a material may have changed.
     this.renderer.restoreDefaultState();
-    glWrapper.updateDepthTest({ depthTest: false });
+    this.renderer.phaserRenderer.glWrapper.updateDepthTest({ depthTest: false });
     this.renderer.depthTest = false;
-    if (!coversTarget) {
-      glWrapper.updateScissorEnabled(glState({ scissor: { enable: false } }));
-    }
   }
 
-  /** Renders the world into the currently bound framebuffer. Called by TpfExtern. */
-  renderToGL(
-    gl: WebGLRenderingContext,
-    targetWidth?: number,
-    targetHeight?: number,
-    outputFramebuffer?: Phaser.Renderer.WebGL.Wrappers.WebGLFramebufferWrapper | null,
-  ): void {
-    if (!this.renderer && gl) {
-      this._initRenderer(gl);
-    }
-    this._renderWorld(targetWidth, targetHeight, outputFramebuffer);
-  }
-
-  /** Renders the world straight to the canvas, for scenes driving the engine without an Extern. */
+  /**
+   * Draws the world straight to the canvas, for a scene that doesn't put a world Image on its display
+   * list. Call it from the scene's `render` event.
+   */
   draw(): void {
     const renderer = this.getRenderer();
     if (!renderer) return;
-    renderer.phaserRenderer.glWrapper.updateBindingsFramebuffer(glState({ bindings: { framebuffer: null } }));
-    this._renderWorld();
+    const image = this.worldImage ?? this._newWorldImage();
+    const { width, height } = this.getView().canvas;
+    // A camera of its own: the scene's may be hidden, and would apply its zoom and effects.
+    if (!this._drawCamera) {
+      this._drawCamera = new Phaser.Cameras.Scene2D.Camera(0, 0, width, height).setScene(this.scene, false);
+    }
+    this._drawCamera.setSize(width, height);
+    this._drawCamera.preRender();
+    renderer.phaserRenderer.render(this.scene, [image], this._drawCamera);
   }
 
   getCamera(): PerspectiveCamera | null {
@@ -805,7 +573,11 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     this.soundController = null;
     this.timeController?.unbind();
     this.timeController = null;
-    this.extern = null;
+    // Destroys the Image even when draw() made it, which left it off the display list.
+    this.worldImage?.destroy();
+    this.worldImage = null;
+    this._drawCamera?.destroy();
+    this._drawCamera = null;
     this.scene.sys.events.off('postupdate', this._onScenePostUpdate, this);
     this.scene.scale.off('resize', this._onResize, this);
   }
@@ -813,12 +585,6 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
   destroy(): void {
     this.shutdown();
     this.events.removeAllListeners();
-    this._destroyWorldTarget();
-    this._blitQuad = null;
-    if (this._filterDepthBuffer && this.renderer) {
-      this.renderer.gl.deleteRenderbuffer(this._filterDepthBuffer);
-      this._filterDepthBuffer = null;
-    }
     this.renderer = null;
     this.camera = null;
     this.gameState = null;

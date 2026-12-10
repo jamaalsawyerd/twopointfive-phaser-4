@@ -4,7 +4,7 @@ TwoPointFive provides a 2.5D (pseudo-3D) viewport for game worlds: perspective c
 
 ## Phaser 4 Plugin
 
-This repository includes a **Phaser 4**-compatible plugin (converted from the original ImpactJS version).
+This repository includes a **Phaser 4**-compatible plugin (converted from the original ImpactJS version). It needs Phaser 4.3 or later.
 
 ## Repo Organization
 
@@ -56,16 +56,18 @@ plugins: {
      to inject images or sounds; write it as an arrow function, since anything with a `prototype` is
      treated as a class and called with `new`.
    - Call `this.tpf.loadLevel(levelData)` with Impact-style level JSON (layers: floor, ceiling, walls, collision, light; entities array).
-   - Call `this.tpf.createExtern()` to draw the world as a Game Object in the scene; HUD objects added
-     after it draw on top. A scene that doesn't use the Extern can call `this.tpf.draw()` from its
-     `render` event instead and hide the default camera (`this.cameras.main.setVisible(false)`).
+   - Call `this.tpf.createWorldImage()` to add the world to the scene; HUD objects added after it draw on
+     top. It is a Phaser `Image`, so you can fade or tint it, mask it, add filters, or shake the camera.
+     Where there's no geometry it is transparent, so a background placed behind it shows as the sky.
+     A scene that doesn't want it on its display list can call `this.tpf.draw()` from its `render` event
+     instead and hide the default camera (`this.cameras.main.setVisible(false)`).
    - Entities update by themselves after the scene's `update()`, from its `postupdate` event; don't
      call `this.tpf.update()` as well.
 
    **The plugin is opt-in per scene.** Every scene gets `this.tpf`, but it does nothing (no renderer,
    no click-to-capture pointer lock, no entity updates, and it leaves the shared `TPFTimer` clock
    alone) until the scene calls `this.tpf.enable()` or anything that needs the engine:
-   `getRenderer()`, `createExtern()`, `loadLevel()`, `setTileset()`, `loadImage()`,
+   `getRenderer()`, `createWorldImage()`, `loadLevel()`, `setTileset()`, `loadImage()`,
    `registerMaterial()`, `draw()` or the `getInputController()` / `getSoundController()` /
    `getTimeController()` getters. Once enabled it stays on through `scene.restart()`. So a menu or
    pause scene that never touches `this.tpf` costs nothing and leaves the game scene's input and
@@ -210,9 +212,9 @@ keep the previous value, and never throw.
 
 ### Internal resolution
 
-The 2.5D world can render at its own resolution, independent of the canvas. It goes into an
-off-screen buffer and is scaled onto its on-screen rectangle, so the HUD, text, and any other Phaser
-Game Objects stay crisp at full canvas resolution:
+The 2.5D world can render at its own resolution, independent of the canvas. Its image is scaled onto
+its on-screen rectangle, so the HUD, text, and any other Phaser Game Objects stay crisp at full canvas
+resolution:
 
 ```javascript
 this.tpf.setView({ resolution: 240 });                  // chunky 240p world, sharp HUD
@@ -236,8 +238,8 @@ const { width, height } = this.tpf.getView().canvas;
 this.tpf.setView({ resolution: Math.min(height, 720) });
 ```
 
-The off-screen buffer is allocated only while it is needed, resized when the resolution or the
-canvas changes, and freed when you clear the setting.
+The world isn't multisampled, whatever the game's `antialiasGL` setting: WebGL1 can't do that for a
+texture. If wall edges look jagged, supersample with `scale: 2` as above.
 
 ### Sizing the canvas to the window
 

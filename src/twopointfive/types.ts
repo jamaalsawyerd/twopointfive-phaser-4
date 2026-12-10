@@ -208,7 +208,7 @@ export interface TPFViewConfig {
   /**
    * How the rendered world is sampled when scaled to the screen. `'nearest'` (the default) keeps
    * hard pixel edges, which suits a low-resolution retro look; `'linear'` smooths, which is what
-   * you want when supersampling. Only has an effect when the world renders off-screen.
+   * you want when supersampling. Only has an effect when the world is scaled to fit the screen.
    */
   filter?: 'nearest' | 'linear';
   /**
@@ -258,7 +258,7 @@ export interface TPFResolvedView {
   fovAxis: TPFFovAxis;
   /** How the world is sampled when `internal` differs from `world`. */
   filter: 'nearest' | 'linear';
-  /** True when the world renders off-screen because `internal` differs from `world`. */
+  /** True when `internal` differs from `world`, so the rendered world is scaled to fit. */
   offscreen: boolean;
   /** Near clip plane distance in world units. */
   near: number;

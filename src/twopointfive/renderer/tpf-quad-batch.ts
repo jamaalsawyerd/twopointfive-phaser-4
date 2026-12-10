@@ -32,7 +32,7 @@ export interface TPFMaterialConfig {
   /**
    * Whether to discard nearly-transparent texels (the default, which is what keeps billboard
    * sprites from writing depth around their cutouts). Set false for materials that must keep every
-   * texel, such as a full-screen blit or an additive effect.
+   * texel, such as an additive effect.
    */
   alphaDiscard?: boolean;
   /**
