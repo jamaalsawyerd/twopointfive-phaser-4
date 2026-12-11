@@ -160,6 +160,8 @@ export type TPFFovAxis = 'vertical' | 'horizontal';
 /**
  * Named shorthand for a common view setup. A preset expands into ordinary TPFViewConfig fields,
  * so any field you pass alongside it overrides the preset's value for that field.
+ *
+ * - `'fill'`: the world fills the canvas, i.e. `aspect: null`.
  */
 export type TPFViewPreset = 'fill';
 

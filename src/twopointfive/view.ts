@@ -38,7 +38,7 @@ export const DEFAULT_VIEW_STATE: TPFViewState = {
 
 /** Named shorthands. A preset is a partial config applied before the same call's explicit fields. */
 const PRESETS: Record<TPFViewPreset, TPFViewConfig> = {
-  fill: {},
+  fill: { aspect: null },
 };
 
 const warned = new Set<string>();
@@ -50,23 +50,16 @@ function warnOnce(message: string): void {
   console.warn(`[TwoPointFive] ${message}`);
 }
 
-/** Test hook: clears the warn-once cache so repeated runs report repeated problems. */
-export function resetViewWarnings(): void {
-  warned.clear();
-}
-
 /**
- * Parses an aspect ratio. Accepts a positive number or a "W:H" / "W/H" string.
- * Returns null (with a warning) for anything else, meaning "unset".
+ * Parses an aspect ratio: a positive number, a "W:H" / "W/H" string, or null for "unset". Anything else
+ * warns and returns `current`, the value to keep.
  */
-export function parseAspect(value: TPFAspect | null | undefined, field: string): number | null {
-  if (value === null || typeof value === 'undefined') return null;
+export function parseAspect(value: TPFAspect | null, current: number | null, field: string): number | null {
+  if (value === null) return null;
   if (typeof value === 'number') {
-    if (!isFinite(value) || value <= 0) {
-      warnOnce(`${field}: expected a positive ratio, got ${value}. Ignoring.`);
-      return null;
-    }
-    return value;
+    if (isFinite(value) && value > 0) return value;
+    warnOnce(`${field}: expected a positive ratio, got ${value}. Ignoring.`);
+    return current;
   }
   const parts = value.split(/[:/]/);
   if (parts.length === 2) {
@@ -75,7 +68,7 @@ export function parseAspect(value: TPFAspect | null | undefined, field: string):
     if (isFinite(w) && isFinite(h) && w > 0 && h > 0) return w / h;
   }
   warnOnce(`${field}: expected a ratio like "16:9" or a positive number, got "${value}". Ignoring.`);
-  return null;
+  return current;
 }
 
 /**
@@ -111,11 +104,11 @@ export function mergeViewConfig(state: TPFViewState, config: TPFViewConfig): TPF
   }
 
   if (typeof config.maxAspect !== 'undefined') {
-    next.maxAspect = parseAspect(config.maxAspect, 'maxAspect');
+    next.maxAspect = parseAspect(config.maxAspect, next.maxAspect, 'maxAspect');
   }
 
   if (typeof config.aspect !== 'undefined') {
-    next.aspect = parseAspect(config.aspect, 'aspect');
+    next.aspect = parseAspect(config.aspect, next.aspect, 'aspect');
   }
 
   if (typeof config.resolution !== 'undefined') {

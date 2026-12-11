@@ -172,7 +172,7 @@ plugins: {
 | `fovAxis` | `'vertical'` | `'vertical'` keeps the vertical view fixed so a wider viewport shows more to the sides (classic FPS behaviour). `'horizontal'` keeps the horizontal view fixed instead. |
 | `maxAspect` | `null` | Stops the horizontal view widening past this aspect (`1.75`, `'21:9'`). Useful to keep ultrawide viewports from looking distorted. No effect when `fovAxis` is `'horizontal'`. |
 | `near` / `far` | `1` / `10000` | Clip plane distances in world units. |
-| `preset` | — | Named shorthand applied before the other fields in the same call. Currently `'fill'`. |
+| `preset` | — | Named shorthand applied before the other fields in the same call. Currently only `'fill'`, which clears `aspect` so the view fills the canvas. |
 
 `this.tpf.fov` still works as a plain property and now applies immediately when assigned.
 
