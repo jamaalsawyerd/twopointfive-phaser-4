@@ -9,10 +9,11 @@ import WallMap from './world/wall-map.ts';
 import Map from './world/map.ts';
 import LightMap from './world/light-map.ts';
 import CulledSectors from './world/culled-sectors.ts';
+import type { SectorGrid } from './world/culled-sectors.ts';
 import type Renderer from './renderer/renderer.ts';
 import type PerspectiveCamera from './renderer/perspective-camera.ts';
 import type { TPFEntityDisplayAdapter } from './entity-display-adapter.ts';
-import type { CollisionMapLike, LevelData, EntityContext } from './types.ts';
+import type { CollisionMapLike, LevelData, LayerData, EntityContext } from './types.ts';
 import type Animation from './animation.ts';
 
 /** Injected into GameState and passed to entities; provides renderer, camera, tick, gravity, tilesets. */
@@ -35,6 +36,20 @@ export interface GameContext {
 /** Whether an entity has been killed; a function so the flag is re-read after calls that may set it. */
 function isKilled(entity: TPFEntity): boolean {
   return entity._killed;
+}
+
+/**
+ * Where a level has space to stand in, which is what gets divided into sectors: wherever it has floor, or
+ * without a floor layer, ceiling, or failing both, anywhere that isn't wall.
+ */
+function findOpenSpace(layers: LayerData[]): SectorGrid | null {
+  const find = (name: string) => layers.find((l) => l.name === name);
+  const walls = find('walls');
+  const solid = find('floor') ?? find('ceiling');
+  const data = solid?.data ?? walls?.data.map((row) => row.map((tile) => (tile ? 0 : 1)));
+  const tilesize = (solid ?? walls)?.tilesize;
+  if (!data || !tilesize) return null;
+  return { tilesize, data, height: data.length, width: data.length ? data[0].length : 0 };
 }
 
 /** Owns level data, entities, collision/light/maps; runs loadLevel, spawnEntity, checkEntities, draw. */
@@ -117,7 +132,10 @@ class GameState {
     }
 
     const renderer = this.context.renderer;
-    this.culledSectors = new CulledSectors(floorMap!, this.backgroundMaps, this.sectorSize, renderer!);
+    const openSpace = findOpenSpace(layer);
+    if (openSpace && renderer) {
+      this.culledSectors = new CulledSectors(openSpace, this.backgroundMaps, this.sectorSize, renderer);
+    }
 
     const entities = data.entities || [];
     const entityClasses = this.context.entityClasses || {};

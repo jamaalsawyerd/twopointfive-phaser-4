@@ -9,6 +9,14 @@ import type TileMap from './map.ts';
 import type TPFEntity from '~/twopointfive/entity.ts';
 import type { TPFTexture } from '~/twopointfive/types.ts';
 
+/** A grid of tiles whose non-zero cells are open space: in a level, its floor layer. */
+export interface SectorGrid {
+  tilesize: number;
+  width: number;
+  height: number;
+  data: number[][];
+}
+
 interface Portal {
   x1: number;
   y1: number;
@@ -49,14 +57,14 @@ class CulledSectors {
   sectorsTraversed: number;
   _renderer: Renderer;
 
-  constructor(fillMap: TileMap, geometryMaps: TileMap[], sectorSize: number, renderer: Renderer) {
+  constructor(fillMap: SectorGrid, geometryMaps: TileMap[], sectorSize: number, renderer: Renderer) {
     this.sectorSize = sectorSize || 4;
     this.tilesize = fillMap.tilesize;
     this.sectors = {};
     this.numSectors = 0;
     this.sectorsTraversed = 0;
     this._renderer = renderer;
-    this.generateSectors(sectorSize, fillMap, geometryMaps);
+    this.generateSectors(this.sectorSize, fillMap, geometryMaps);
   }
 
   draw(cx: number, cy: number, angle: number, fov: number): void {
@@ -213,15 +221,16 @@ class CulledSectors {
     return narrowedFrustum;
   }
 
-  generateSectors(sectorSize: number, fillMap: TileMap, geometryMaps: TileMap[]): void {
+  /** Makes a sector of each block of open tiles, and a portal wherever two neighbours open onto each other. */
+  generateSectors(sectorSize: number, fillMap: SectorGrid, geometryMaps: TileMap[]): void {
     const tilesize = fillMap.tilesize;
     for (let x = sectorSize; x < fillMap.width; x += sectorSize) {
       let currentLength = 0;
       let currentStart = 0;
-      for (let y = 0; y < fillMap.height; y++) {
-        const left = fillMap.data[y][x - 1];
-        const right = fillMap.data[y][x];
-        if ((y % sectorSize === 0 || !left || !right || y === fillMap.height - 1) && currentLength) {
+      // One step past the last row, to close an opening that reaches it.
+      for (let y = 0; y <= fillMap.height; y++) {
+        const open = y < fillMap.height && fillMap.data[y][x - 1] && fillMap.data[y][x];
+        if ((y % sectorSize === 0 || !open) && currentLength) {
           const sx = (x / sectorSize) | 0;
           const sy = ((y - 1) / sectorSize) | 0;
           const s1 = this.createSectorIfNeeded(sx - 1, sy, geometryMaps);
@@ -230,17 +239,16 @@ class CulledSectors {
           currentStart = y;
           currentLength = 0;
         }
-        if (left && right) currentLength++;
+        if (open) currentLength++;
         else currentStart = y + 1;
       }
     }
     for (let y = sectorSize; y < fillMap.height; y += sectorSize) {
       let currentLength = 0;
       let currentStart = 0;
-      for (let x = 0; x < fillMap.width; x++) {
-        const top = fillMap.data[y - 1][x];
-        const bottom = fillMap.data[y][x];
-        if ((x % sectorSize === 0 || !top || !bottom || x === fillMap.width - 1) && currentLength) {
+      for (let x = 0; x <= fillMap.width; x++) {
+        const open = x < fillMap.width && fillMap.data[y - 1][x] && fillMap.data[y][x];
+        if ((x % sectorSize === 0 || !open) && currentLength) {
           const sx = ((x - 1) / sectorSize) | 0;
           const sy = (y / sectorSize) | 0;
           const s1 = this.createSectorIfNeeded(sx, sy - 1, geometryMaps);
@@ -249,8 +257,14 @@ class CulledSectors {
           currentStart = x;
           currentLength = 0;
         }
-        if (top && bottom) currentLength++;
+        if (open) currentLength++;
         else currentStart = x + 1;
+      }
+    }
+    // Space that opens onto no other sector, such as a level or sealed room that fits inside one.
+    for (let y = 0; y < fillMap.height; y++) {
+      for (let x = 0; x < fillMap.width; x++) {
+        if (fillMap.data[y][x]) this.createSectorIfNeeded((x / sectorSize) | 0, (y / sectorSize) | 0, geometryMaps);
       }
     }
   }
