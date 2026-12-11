@@ -90,6 +90,7 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
   tilesets: Record<string, TilesetInfo>;
   lightMapPixels: Record<string, LightMapPixels>;
   _gameContext: GameContext | null;
+  /** Downward acceleration of every entity, scaled by its gravityFactor. Changes apply from the next step. */
   gravity: number;
   /**
    * Longest simulation step in seconds. A slow frame (or a tab returning from the background) advances
@@ -269,6 +270,7 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
       this._gameContext.renderer = this.renderer;
       this._gameContext.camera = this.camera;
       this._gameContext.displayAdapter = this.entityDisplayAdapter;
+      this._gameContext.gravity = this.gravity;
       return this._gameContext;
     }
     this._gameContext = {
@@ -384,12 +386,14 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     const tick = Math.min((delta || this.game.loop.delta) / 1000, this.maxTick);
     this.timeController?.step(tick);
     const ctx = this.gameState.context;
-    if (ctx) ctx.tick = tick;
+    ctx.tick = tick;
+    ctx.gravity = this.gravity;
     const entities = this.gameState.entities.slice();
     for (let i = 0; i < entities.length; i++) {
       const ent = entities[i];
       if (!ent._killed && ent.update) {
-        if (ent.context) ent.context.tick = tick;
+        ent.context.tick = tick;
+        ent.context.gravity = this.gravity;
         ent.update();
       }
     }
