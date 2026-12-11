@@ -8,6 +8,12 @@ import Animation from './animation.ts';
 import type Renderer from './renderer/renderer.ts';
 import type { Vec2, Vec3, AnimSheet, EntityContext, Color, TraceResult } from './types.ts';
 
+/**
+ * vel.z is in pixels per frame at 60 fps, unlike vel.x and vel.y, which are per second. Impact added it to
+ * pos.z once per frame whatever the frame rate; scaling by this keeps those values meaning the same.
+ */
+const Z_VELOCITY_FPS = 60;
+
 /** Base entity class. TYPE = who to check against; COLLIDES = collision response (PASSIVE = pushed, ACTIVE = pushes). */
 class TPFEntity {
   static _nextId = 1;
@@ -28,6 +34,7 @@ class TPFEntity {
 
   id: number;
   pos: Vec3;
+  /** Pixels per second in x and y, but pixels per 60 fps frame in z (see Z_VELOCITY_FPS). */
   vel: Vec3;
   accel: Vec3;
   maxVel: Vec3;
@@ -259,7 +266,7 @@ class TPFEntity {
     this.handleMovementTrace(res);
 
     if (this.zPhysics) {
-      this.pos.z += this.vel.z;
+      this.pos.z += this.vel.z * tick * Z_VELOCITY_FPS;
       if (this.pos.z < 0) {
         if (this.bounciness > 0 && Math.abs(this.vel.z) > this.minBounceVelocity) {
           this.vel.z *= -this.bounciness;

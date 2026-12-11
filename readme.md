@@ -74,7 +74,9 @@ plugins: {
    timers alone. `update()`, `getGameState()`, `getCamera()`, `setView()` and `setFog()` don't enable
    it: a scene that drives the engine through those alone must call `this.tpf.enable()` first.
 
-3. Entity classes should extend `TPF.TPFEntity` and receive a `context` (collisionMap, culledSectors, renderer, camera, gravity, tick). Use `this.context` in `update()` and `updateQuad()`. Options set in the constructor:
+3. Entity classes should extend `TPF.TPFEntity` and receive a `context` (collisionMap, culledSectors, renderer, camera, gravity, tick). Use `this.context` in `update()` and `updateQuad()`. Motion, and options set in the constructor:
+   - `vel.x` and `vel.y` are in pixels per second, but `vel.z` is in pixels per 1/60 s, as in Impact. All
+     three move the entity equally far at any frame rate.
    - `zPhysics` (default `true`): `update()` applies gravity to `vel.z`, moves `pos.z` and stops it at
      the floor (`0`). Set it to `false` for an entity that sets `pos.z` itself, including below the floor.
    - `rotateToView` (default `true`): the billboard lies parallel to the view plane, like a Doom sprite.
