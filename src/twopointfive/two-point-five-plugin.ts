@@ -246,6 +246,8 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     this.timeController.bind();
     this.scene.scale.off('resize', this._onResize, this);
     this.scene.scale.on('resize', this._onResize, this);
+    // The canvas may have been resized while the scene was stopped.
+    this._applyView();
   }
 
   _initRenderer(gl: WebGLRenderingContext): void {
