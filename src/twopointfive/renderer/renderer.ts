@@ -111,8 +111,7 @@ class Renderer {
     this.node.init();
     this.bufferSize = this.node.bufferSize;
     this.buffer = this.node.buffer;
-    this.node.activate(DEFAULT_MATERIAL, true);
-    this.prepare();
+    // No GL state is set until prepare(): depth testing left on would break 2D drawing in the meantime.
     this.whiteTexture = null;
   }
 
