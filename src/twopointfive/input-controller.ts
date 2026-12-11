@@ -23,6 +23,8 @@ class TwoPointFiveInputController {
   _mouseDeltaX: number;
   _mouseDown: boolean;
   _pointerLockJustAcquired: boolean;
+  /** Set by a click while the scene is paused, which captures the mouse once it resumes. */
+  _lockOnResume: boolean;
   _onClick: () => void;
   _onPointerLockChange: () => void;
   _onMouseMove: (event: MouseEvent) => void;
@@ -36,6 +38,7 @@ class TwoPointFiveInputController {
     this._mouseDeltaX = 0;
     this._mouseDown = false;
     this._pointerLockJustAcquired = false;
+    this._lockOnResume = false;
     this._onClick = this._handleClick.bind(this);
     this._onPointerLockChange = this._handlePointerLockChange.bind(this);
     this._onMouseMove = this._handleMouseMove.bind(this);
@@ -46,6 +49,8 @@ class TwoPointFiveInputController {
     this.canvas.addEventListener('mousemove', this._onMouseMove);
     this.canvas.addEventListener('mousedown', this._onMouseDown);
     this.canvas.addEventListener('mouseup', this._onMouseUp);
+    scene.sys.events.on('resume', this._handleResume, this);
+    scene.sys.events.on('wake', this._handleResume, this);
   }
 
   _createActions(): TPFInputActions {
@@ -84,7 +89,25 @@ class TwoPointFiveInputController {
     return this._mouseDown;
   }
 
+  /** Whether the scene is paused or asleep, so that clicks and mouse movement aren't meant for it. */
+  _isPaused(): boolean {
+    const { sys } = this.scene;
+    return sys.isPaused() || sys.isSleeping();
+  }
+
   _handleClick(): void {
+    // Probably a click on a pause menu, which needs the mouse itself. If it was on the menu's resume button,
+    // the scene carries on in a moment and can capture the mouse then.
+    if (this._isPaused()) this._lockOnResume = true;
+    else this._requestPointerLock();
+  }
+
+  _handleResume(): void {
+    if (this._lockOnResume) this._requestPointerLock();
+    this._lockOnResume = false;
+  }
+
+  _requestPointerLock(): void {
     // Already captured. Asking again makes the browser fire another pointerlockchange, which would
     // drop the next mouse movement below as if the lock were new: every click fired lost some aim.
     if (document.pointerLockElement === this.canvas) return;
@@ -94,10 +117,13 @@ class TwoPointFiveInputController {
     // Engines that predate PointerLockOptions ignore the argument and return undefined (despite
     // the lib.dom types); the lock still engages, just without raw input.
     const request = this.canvas.requestPointerLock({ unadjustedMovement: true }) as Promise<void> | undefined;
-    if (typeof request?.catch === 'function') {
-      // Platforms without raw-input support reject; fall back to an adjusted-movement lock.
-      request.catch(() => void this.canvas.requestPointerLock());
-    }
+    request?.catch((error: unknown) => {
+      // Platforms without raw-input support reject with this; fall back to an adjusted-movement lock. Any other
+      // refusal (the usual one is clicking too soon after Esc released the mouse) would only be repeated.
+      if (!(error instanceof DOMException) || error.name !== 'NotSupportedError') return;
+      const fallback = this.canvas.requestPointerLock() as Promise<void> | undefined;
+      fallback?.catch(() => {});
+    });
   }
 
   _handlePointerLockChange(): void {
@@ -109,7 +135,7 @@ class TwoPointFiveInputController {
   }
 
   _handleMouseMove(event: MouseEvent): void {
-    if (document.pointerLockElement !== this.canvas) return;
+    if (document.pointerLockElement !== this.canvas || this._isPaused()) return;
     if (this._pointerLockJustAcquired) {
       this._pointerLockJustAcquired = false;
       return;
@@ -121,7 +147,7 @@ class TwoPointFiveInputController {
   }
 
   _handleMouseDown(event: MouseEvent): void {
-    if (event.button === 0 && document.pointerLockElement === this.canvas) {
+    if (event.button === 0 && document.pointerLockElement === this.canvas && !this._isPaused()) {
       this._mouseDown = true;
     }
   }
@@ -138,6 +164,8 @@ class TwoPointFiveInputController {
     this.canvas.removeEventListener('mousemove', this._onMouseMove);
     this.canvas.removeEventListener('mousedown', this._onMouseDown);
     this.canvas.removeEventListener('mouseup', this._onMouseUp);
+    this.scene.sys.events.off('resume', this._handleResume, this);
+    this.scene.sys.events.off('wake', this._handleResume, this);
   }
 }
 
