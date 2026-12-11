@@ -217,9 +217,8 @@ class TPFEntity {
         this.setLight(lightMap.getLight(ntx, nty));
       }
     }
-    if (this.tile && !this._killed && (this.pos.x !== this.last.x || this.pos.y !== this.last.y) && culledSectors) {
-      culledSectors.moveEntity(this);
-    }
+    // Not only when it has moved itself: another entity may have pushed it since its last update.
+    if (this.tile && !this._killed && culledSectors) culledSectors.moveEntity(this);
     ctx.displayAdapter?.updateEntity(this);
   }
 
