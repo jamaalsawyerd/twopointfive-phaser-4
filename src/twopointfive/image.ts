@@ -39,10 +39,10 @@ function expandSeams(
   const ctx = canvas.getContext('2d')!;
   for (let y = 0, dy = -1; y < th; y++, dy += tilesize + 2) {
     for (let x = 0, dx = -1; x < tw; x++, dx += tilesize + 2) {
-      if (dx > 0) {
+      if (x > 0) {
         ctx.drawImage(img as CanvasImageSource, x * tilesize, y * tilesize, 1, tilesize, dx, dy + 1, 1, tilesize);
       }
-      if (dx < img.width - tilesize) {
+      if (x < tw - 1) {
         ctx.drawImage(
           img as CanvasImageSource,
           (x + 1) * tilesize - 1,
@@ -55,11 +55,11 @@ function expandSeams(
           tilesize,
         );
       }
-      if (dy > 0) {
+      if (y > 0) {
         ctx.drawImage(img as CanvasImageSource, x * tilesize, y * tilesize, tilesize, 1, dx, dy, tilesize + 2, 1);
         ctx.drawImage(img as CanvasImageSource, x * tilesize, y * tilesize, tilesize, 1, dx + 1, dy, tilesize, 1);
       }
-      if (dy < img.height - tilesize) {
+      if (y < th - 1) {
         ctx.drawImage(
           img as CanvasImageSource,
           x * tilesize,
