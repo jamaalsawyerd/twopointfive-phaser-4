@@ -36,7 +36,8 @@ class CollisionMap {
 
   constructor(tilesize: number, data: number[][]) {
     this.tilesize = tilesize;
-    this.data = data;
+    // A copy: level data usually comes from Phaser's cache, where a setTile() would outlive a scene restart.
+    this.data = data.map((row) => row.slice());
     this.height = data.length;
     this.width = data[0] ? data[0].length : 0;
   }
