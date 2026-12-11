@@ -316,26 +316,26 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     if (!this.getRenderer()) return null;
     const img = this._resolveSourceImage(imageOrTexture);
     if (!img) return null;
-    const expanded = TPF.expandSeams(img as HTMLImageElement, tilesize);
-    // The seam-expanded canvas is registered with Phaser's TextureManager so the GL texture is
-    // Phaser-managed (context-loss safe). Textures persist across scene restarts, so reuse the key.
-    let texture: TPFTexture | null = null;
-    if (expanded.canvas) {
-      const seamKey = `__tpf_seams_${name}`;
-      if (!this.scene.textures.exists(seamKey)) {
-        this.scene.textures.addCanvas(seamKey, expanded.canvas);
-      }
-      texture = this._getTextureWrapper(seamKey);
+    // The seam-expanded canvas is registered with Phaser's TextureManager so the GL texture is Phaser-managed
+    // (context-loss safe). Textures outlive scene restarts, so an image that was expanded before is reused.
+    const textures = this.scene.textures;
+    const imageKey =
+      typeof imageOrTexture === 'string' ? imageOrTexture : 'key' in imageOrTexture ? imageOrTexture.key : name;
+    const seamKey = `__tpf_seams_${imageKey}_${tilesize}`;
+    if (!textures.exists(seamKey)) {
+      const { canvas } = TPF.expandSeams(img as HTMLImageElement, tilesize);
+      if (canvas) textures.addCanvas(seamKey, canvas);
     }
-    if (!texture) texture = this._getTextureWrapper(imageOrTexture);
+    const seams = textures.exists(seamKey) ? (textures.get(seamKey).getSourceImage() as HTMLCanvasElement) : null;
+    const texture = this._getTextureWrapper(seams ? seamKey : imageOrTexture);
     if (!texture) return null;
     this.tilesets[name] = {
       texture,
       width: img.width,
       height: img.height,
-      textureWidth: expanded.textureWidth || img.width,
-      textureHeight: expanded.textureHeight || img.height,
-      seamsExpanded: expanded.seamsExpanded,
+      textureWidth: (seams ?? img).width,
+      textureHeight: (seams ?? img).height,
+      seamsExpanded: !!seams,
     };
     return this.tilesets[name];
   }
