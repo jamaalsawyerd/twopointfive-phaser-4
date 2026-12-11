@@ -12,14 +12,10 @@ import type Renderer from './renderer/renderer.ts';
 import type PerspectiveCamera from './renderer/perspective-camera.ts';
 import type GameState from './game.ts';
 import type { GameContext } from './game.ts';
-import { LegacyEntityDisplayAdapter } from './entity-display-adapter.ts';
-import type { TPFEntityDisplayAdapter } from './entity-display-adapter.ts';
 import TwoPointFiveInputController from './input-controller.ts';
-import { LegacyWebGLRenderAdapter } from './render-adapter.ts';
 import TwoPointFiveSoundController from './sound-controller.ts';
 import TwoPointFiveTimeController from './time-controller.ts';
 import TpfWorldImage from './world-image.ts';
-import type { TPFRenderAdapter } from './render-adapter.ts';
 import type Animation from './animation.ts';
 import type TPFEntity from './entity.ts';
 
@@ -110,8 +106,6 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
   _viewState: TPFViewState;
   _resolvedView: TPFResolvedView | null;
   backgroundAnims: Record<string, Record<number, Animation>>;
-  renderAdapter: TPFRenderAdapter;
-  entityDisplayAdapter: TPFEntityDisplayAdapter;
   inputController: TwoPointFiveInputController | null;
   soundController: TwoPointFiveSoundController | null;
   timeController: TwoPointFiveTimeController | null;
@@ -139,8 +133,6 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     this._viewState = { ...DEFAULT_VIEW_STATE };
     this._resolvedView = null;
     this.backgroundAnims = {};
-    this.renderAdapter = new LegacyWebGLRenderAdapter();
-    this.entityDisplayAdapter = new LegacyEntityDisplayAdapter();
     this.inputController = null;
     this.soundController = null;
     this.timeController = null;
@@ -269,7 +261,6 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     if (this._gameContext) {
       this._gameContext.renderer = this.renderer;
       this._gameContext.camera = this.camera;
-      this._gameContext.displayAdapter = this.entityDisplayAdapter;
       this._gameContext.gravity = this.gravity;
       return this._gameContext;
     }
@@ -278,7 +269,6 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
       camera: this.camera,
       entityClasses: this.entityClasses,
       backgroundAnims: this.backgroundAnims,
-      displayAdapter: this.entityDisplayAdapter,
       gravity: this.gravity,
       tick: 1 / 60,
       getTileset: (name: string) => this.tilesets[name] || null,
@@ -466,11 +456,7 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     const ctx = this.gameState.context;
     ctx.tick = Math.min((this.game.loop.delta || 16) / 1000, this.maxTick);
 
-    this.renderAdapter.renderFrame({
-      renderer: this.renderer,
-      gameState: this.gameState,
-      camera: this.camera,
-    });
+    this.gameState.draw();
 
     // All GL state goes through Phaser's tracker, so it needs no restoring by hand, except for what
     // Phaser's 2D pipeline never sets: the depth test, and the depth mask a material may have changed.
@@ -508,14 +494,6 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
 
   getGameState(): GameState | null {
     return this.gameState;
-  }
-
-  setEntityDisplayAdapter(adapter: TPFEntityDisplayAdapter): void {
-    this.entityDisplayAdapter.shutdown();
-    this.entityDisplayAdapter = adapter;
-    if (this._gameContext) {
-      this._gameContext.displayAdapter = adapter;
-    }
   }
 
   getInputController(): TwoPointFiveInputController | null {
@@ -573,8 +551,6 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     // viewchange listeners typically capture Game Objects this shutdown destroys; keeping them
     // would leave stale references and would double up when a restarted scene subscribes again.
     this.events.removeAllListeners();
-    this.renderAdapter.shutdown();
-    this.entityDisplayAdapter.shutdown();
     this.inputController?.destroy();
     this.inputController = null;
     this.soundController?.clear();

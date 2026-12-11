@@ -12,7 +12,6 @@ import CulledSectors from './world/culled-sectors.ts';
 import type { SectorGrid } from './world/culled-sectors.ts';
 import type Renderer from './renderer/renderer.ts';
 import type PerspectiveCamera from './renderer/perspective-camera.ts';
-import type { TPFEntityDisplayAdapter } from './entity-display-adapter.ts';
 import type { CollisionMapLike, LevelData, LayerData, EntityContext } from './types.ts';
 import type Animation from './animation.ts';
 
@@ -25,7 +24,6 @@ export interface GameContext {
     new (x: number, y: number, settings: Record<string, unknown>, context: EntityContext) => TPFEntity
   >;
   backgroundAnims: Record<string, Record<number, Animation>>;
-  displayAdapter?: TPFEntityDisplayAdapter | null;
   gravity: number;
   tick: number;
   getTileset?: (name: string) => import('./types.ts').ImageInfo | null;
@@ -169,7 +167,6 @@ class GameState {
       tick: this.context.tick,
       lightMap: this.lightMap,
       game: this,
-      displayAdapter: this.context.displayAdapter,
     };
     // Classes have a prototype; arrow-function factories do not. (Telling them apart by trying `new`
     // and falling back on failure swallowed any error thrown inside an entity's constructor.)
@@ -369,9 +366,8 @@ class GameState {
     }
   }
 
-  drawWorld(camera?: PerspectiveCamera, renderer?: Renderer): void {
-    const r = renderer || this.context.renderer;
-    const cam = camera || this.context.camera;
+  drawWorld(): void {
+    const { renderer: r, camera: cam } = this.context;
     if (!this.culledSectors || !r || !cam) return;
     r.setCamera(cam);
     const cx = cam.position[0];
@@ -383,8 +379,9 @@ class GameState {
     this.culledSectors.draw(cx, cy, cullAngle, fovRad);
   }
 
-  draw(renderer?: Renderer, drawWorld?: () => void): void {
-    const r = renderer || this.context.renderer;
+  /** Draws a frame of the world into whatever Phaser drawing context is in use. */
+  draw(): void {
+    const r = this.context.renderer;
     if (!r) return;
     r.render(() => {
       if (this.clearColor) {
@@ -392,7 +389,7 @@ class GameState {
         r.setClearColor(c[0], c[1], c[2], 1);
       }
       r.clear(!!this.clearColor, true);
-      if (drawWorld) drawWorld();
+      this.drawWorld();
     });
   }
 }
