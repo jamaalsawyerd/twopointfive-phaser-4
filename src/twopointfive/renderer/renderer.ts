@@ -123,16 +123,21 @@ class Renderer {
 
   setFog(color: number | false | undefined, near?: number, far?: number): void {
     this.flush();
-    if (color === false || typeof color === 'undefined') {
-      this.fog = null;
+    this.fog = color === false || typeof color === 'undefined' ? null : { color, near: near!, far: far! };
+    this._applyFog();
+  }
+
+  /** Hands this renderer's fog to the render node, which every scene's renderer shares. */
+  _applyFog(): void {
+    if (!this.fog) {
       this.node.setFog(null);
-    } else {
-      this.fog = { color, near: near!, far: far! };
-      const c1 = ((color & 0xff0000) >> 16) / 255;
-      const c2 = ((color & 0x00ff00) >> 8) / 255;
-      const c3 = ((color & 0x0000ff) >> 0) / 255;
-      this.node.setFog({ color: [c1, c2, c3], near: near!, far: far! });
+      return;
     }
+    const { color, near, far } = this.fog;
+    const c1 = ((color & 0xff0000) >> 16) / 255;
+    const c2 = ((color & 0x00ff00) >> 8) / 255;
+    const c3 = ((color & 0x0000ff) >> 0) / 255;
+    this.node.setFog({ color: [c1, c2, c3], near, far });
   }
 
   setSize(width: number, height: number): void {
@@ -156,11 +161,14 @@ class Renderer {
     );
   }
 
+  /** Gets GL and the shared render node ready for this renderer to draw a frame. */
   prepare(): void {
+    // Phaser has bound its own textures since the last world pass, so don't trust the cached one.
+    this.texture = null;
     this.phaserRenderer.glWrapper.updateDepthTest({ depthTest: this.depthTest });
     this._setBlend(false);
     this._setDepthWrite(true);
-    this.node.activate(this.node.activeMaterial, true);
+    this._applyFog(); // also activates the material
     this._applyMaterialState(this.node.activeMaterial);
     this.setClearColor(0, 0, 0, 1);
   }

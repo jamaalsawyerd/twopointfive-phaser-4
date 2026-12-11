@@ -457,12 +457,6 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
 
     this.renderer.prepare();
 
-    // Phaser has bound its own textures since the last world pass, so don't trust the cached one.
-    this.renderer.texture = null;
-    if (this.renderer.fog) {
-      this.renderer.setFog(this.renderer.fog.color, this.renderer.fog.near, this.renderer.fog.far);
-    }
-
     const ctx = this.gameState.context;
     ctx.tick = Math.min((this.game.loop.delta || 16) / 1000, this.maxTick);
 
