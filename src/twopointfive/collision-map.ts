@@ -18,7 +18,7 @@ class CollisionMap {
     trace(x: number, y: number, vx: number, vy: number): TraceResult {
       return {
         pos: { x: x + vx, y: y + vy },
-        collision: { x: false, y: false, slope: false },
+        collision: { x: false, y: false },
         tile: { x: 0, y: 0 },
       };
     },
@@ -59,10 +59,10 @@ class CollisionMap {
     if (tx >= 0 && tx < this.width && ty >= 0 && ty < this.height) this.data[ty][tx] = tile;
   }
 
-  /** Advance (x,y) by (vx,vy) in steps of tilesize; return final pos and collision.x/y/slope. */
+  /** Advance (x,y) by (vx,vy) in steps of tilesize; return final pos and collision.x/y. */
   trace(x: number, y: number, vx: number, vy: number, objectWidth: number, objectHeight: number): TraceResult {
     const res: TraceResult = {
-      collision: { x: false, y: false, slope: false },
+      collision: { x: false, y: false },
       pos: { x: x, y: y },
       tile: { x: 0, y: 0 },
     };
@@ -73,41 +73,21 @@ class CollisionMap {
       let sy = vy / steps;
 
       for (let i = 0; i < steps && (sx || sy); i++) {
-        this._traceStep(res, x, y, sx, sy, objectWidth, objectHeight, vx, vy, i);
+        this._traceStep(res, y, sx, sy, objectWidth, objectHeight);
 
-        x = res.pos.x;
         y = res.pos.y;
-        if (res.collision.x) {
-          sx = 0;
-          vx = 0;
-        }
-        if (res.collision.y) {
-          sy = 0;
-          vy = 0;
-        }
-        if (res.collision.slope) {
-          break;
-        }
+        if (res.collision.x) sx = 0;
+        if (res.collision.y) sy = 0;
       }
     } else {
-      this._traceStep(res, x, y, vx, vy, objectWidth, objectHeight, vx, vy, 0);
+      this._traceStep(res, y, vx, vy, objectWidth, objectHeight);
     }
 
     return res;
   }
 
-  _traceStep(
-    res: TraceResult,
-    x: number,
-    y: number,
-    vx: number,
-    vy: number,
-    width: number,
-    height: number,
-    _rvx: number,
-    _rvy: number,
-    step: number,
-  ): void {
+  /** One step of trace(): moves res.pos by (vx, vy), from a top edge at y, and stops it at any wall. */
+  _traceStep(res: TraceResult, y: number, vx: number, vy: number, width: number, height: number): void {
     res.pos.x += vx;
     res.pos.y += vy;
 
@@ -122,18 +102,13 @@ class CollisionMap {
       const lastTileY = Math.min(Math.ceil((y + height) / this.tilesize), this.height);
       const tileX = Math.floor((res.pos.x + pxOffsetX) / this.tilesize);
 
-      let prevTileX = Math.floor((x + pxOffsetX) / this.tilesize);
-      if (step > 0 || tileX === prevTileX || prevTileX < 0 || prevTileX >= this.width) {
-        prevTileX = -1;
-      }
-
       if (tileX >= 0 && tileX < this.width) {
         for (let tileY = firstTileY; tileY < lastTileY; tileY++) {
           t = this.data[tileY][tileX];
           if (t === 1) {
             res.collision.x = true;
             res.tile.x = t;
-            x = res.pos.x = tileX * this.tilesize - pxOffsetX + tileOffsetX;
+            res.pos.x = tileX * this.tilesize - pxOffsetX + tileOffsetX;
             break;
           }
         }
@@ -148,11 +123,6 @@ class CollisionMap {
       const firstTileX = Math.max(Math.floor(res.pos.x / this.tilesize), 0);
       const lastTileX = Math.min(Math.ceil((res.pos.x + width) / this.tilesize), this.width);
       const tileY = Math.floor((res.pos.y + pxOffsetY) / this.tilesize);
-
-      let prevTileY = Math.floor((y + pxOffsetY) / this.tilesize);
-      if (step > 0 || tileY === prevTileY || prevTileY < 0 || prevTileY >= this.height) {
-        prevTileY = -1;
-      }
 
       if (tileY >= 0 && tileY < this.height) {
         for (let tileX2 = firstTileX; tileX2 < lastTileX; tileX2++) {

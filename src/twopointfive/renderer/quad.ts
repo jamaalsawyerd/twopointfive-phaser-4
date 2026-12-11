@@ -1,6 +1,6 @@
 /**
  * Single quad (two triangles) for tiles and sprites. Vertex buffer layout: pos, uv, color per vertex.
- * Position/rotation/size changes set _dirty; draw path recalculates and uploads. Used by Tile and HudTile.
+ * Position/rotation/size changes set _dirty; draw path recalculates and uploads. Used by Tile.
  */
 import { vec3, mat4 } from 'gl-matrix';
 import type { Color, ColorA, TPFTexture, TPFQuadMaterial } from '~/twopointfive/types.ts';
@@ -48,7 +48,6 @@ class Quad {
   }
 
   _recalcPositions(): void {
-    if (!vec3 || !mat4) return;
     const vp = this._vertsPos;
     const rot = this.rotation;
     const m = mat4.identity(mat4.create());

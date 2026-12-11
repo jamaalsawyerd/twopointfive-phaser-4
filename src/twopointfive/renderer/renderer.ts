@@ -45,27 +45,20 @@ class Renderer {
   depthTest: boolean;
   wireframe: boolean;
   fog: FogState | null;
-  fullscreenFlags: Record<string, unknown>;
-  canvas: HTMLCanvasElement | null;
   /** The Phaser renderer that owns the program/buffer wrappers. */
   phaserRenderer: Phaser.Renderer.WebGL.WebGLRenderer;
   /** The render node owning programs, materials, vertex layout, and the batch buffer. */
   node: TPFQuadBatchNode;
   /** 1x1 white texture used for untextured quads; injected by the plugin (Phaser's __WHITE). */
   whiteTexture: TPFTexture | null;
-  width: number;
-  height: number;
   /** Blend and depth-write state currently applied for the active material (see _applyMaterialState). */
   _additive: boolean;
   _depthWrite: boolean;
 
-  constructor(
-    canvasOrGL: HTMLCanvasElement | WebGLRenderingContext,
-    phaserRenderer: Phaser.Renderer.WebGL.WebGLRenderer,
-  ) {
+  constructor(phaserRenderer: Phaser.Renderer.WebGL.WebGLRenderer) {
     this.texture = null;
     this.bufferIndex = 0;
-    this.gl = null!;
+    this.gl = phaserRenderer.gl;
     this.drawCalls = 0;
     this._currentDrawCalls = 0;
     this._currentQuadCount = 0;
@@ -73,33 +66,8 @@ class Renderer {
     this.depthTest = true;
     this.wireframe = false;
     this.fog = null;
-    this.fullscreenFlags = {};
-    this.canvas = null;
-    this.width = 0;
-    this.height = 0;
     this._additive = false;
     this._depthWrite = true;
-
-    if (canvasOrGL && typeof (canvasOrGL as HTMLCanvasElement).getContext === 'function') {
-      const canvas = canvasOrGL as HTMLCanvasElement;
-      this.canvas = canvas;
-      const webglOptions: WebGLContextAttributes = {
-        alpha: false,
-        premultipliedAlpha: false,
-        antialias: false,
-        stencil: false,
-        preserveDrawingBuffer: true,
-      };
-      this.gl = (canvas.getContext('webgl', webglOptions) ||
-        canvas.getContext('experimental-webgl', webglOptions)) as WebGLRenderingContext;
-      this.setSize(canvas.width, canvas.height);
-    } else if (canvasOrGL && (canvasOrGL as WebGLRenderingContext).canvas) {
-      this.gl = canvasOrGL as WebGLRenderingContext;
-      this.canvas = (canvasOrGL as WebGLRenderingContext).canvas as HTMLCanvasElement;
-    } else if (canvasOrGL) {
-      this.gl = canvasOrGL as WebGLRenderingContext;
-      this.canvas = ((canvasOrGL as WebGLRenderingContext).canvas as HTMLCanvasElement) || null;
-    }
 
     this.phaserRenderer = phaserRenderer;
     const nodes = phaserRenderer.renderNodes;
@@ -137,12 +105,6 @@ class Renderer {
     const c2 = ((color & 0x00ff00) >> 8) / 255;
     const c3 = ((color & 0x0000ff) >> 0) / 255;
     this.node.setFog({ color: [c1, c2, c3], near, far });
-  }
-
-  setSize(width: number, height: number): void {
-    this.width = width;
-    this.height = height;
-    this.phaserRenderer.glWrapper.updateViewport(glState({ viewport: [0, 0, this.width, this.height] }));
   }
 
   /** Sets the clear color through Phaser's state tracker. */

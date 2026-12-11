@@ -82,5 +82,4 @@ class WallMap extends Map {
   }
 }
 
-(WallMap as unknown as Record<string, unknown>).offsets = OFFSETS;
 export default WallMap;

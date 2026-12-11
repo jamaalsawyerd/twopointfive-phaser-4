@@ -49,9 +49,6 @@ class TwoPointFivePlugin extends Phaser.Plugins.BasePlugin {
     super(pluginManager);
     this.viewConfig = null;
     if (!pluginManager.get('TwoPointFiveScenePlugin')) {
-      pluginManager.registerGameObject('twopointfive', function (this: Phaser.GameObjects.GameObjectFactory) {
-        return this;
-      });
       pluginManager.installScenePlugin(
         'TwoPointFiveScenePlugin',
         // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
@@ -141,10 +138,6 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     this._enabled = false;
   }
 
-  // boot() runs only once per scene (Phaser registers it via once(BOOT)). Per-run state that
-  // shutdown() tears down is set up in _onSceneStart, which fires on every start including
-  // scene.restart(); otherwise restarting leaves the postupdate listener and controllers gone,
-  // which freezes entity simulation (e.g. the player can't move after dying and restarting).
   /**
    * Field of view in degrees, on the axis given by the view's `fovAxis` (vertical by default).
    * Backed by setView(), so assigning it applies immediately rather than waiting for a resize.
@@ -180,7 +173,7 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
   }
 
   /**
-   * Recomputes the resolved view and pushes it to the renderer and camera. Emits `viewchange` only
+   * Recomputes the resolved view and pushes it to the camera and the world Image. Emits `viewchange` only
    * when the result differs, so per-frame or no-op calls stay quiet.
    */
   _applyView(): TPFResolvedView {
@@ -188,7 +181,6 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     const view = this._resolveCurrentView();
     this._resolvedView = view;
 
-    if (this.renderer) this.renderer.setSize(view.internal.width, view.internal.height);
     if (this.camera) this.camera.updateProjection(view.fov.vertical, view.aspect, view.near, view.far);
 
     if (!previous || JSON.stringify(previous) !== JSON.stringify(view)) {
@@ -198,6 +190,10 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     return view;
   }
 
+  /**
+   * Runs once per scene. State that shutdown() tears down is set up in _startRun() instead, which runs on
+   * every start, scene.restart() included; without it entities would stop dead after a restart.
+   */
   boot(): void {
     const bootConfig = (this.pluginManager.get('TwoPointFivePlugin') as TwoPointFivePlugin | null)?.viewConfig;
     if (bootConfig) this._viewState = mergeViewConfig(this._viewState, bootConfig);
@@ -216,8 +212,8 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
   enable(): void {
     if (this._enabled) return;
     this._enabled = true;
-    const gl = (this.game.renderer as Phaser.Renderer.WebGL.WebGLRenderer | null)?.gl;
-    if (gl) this._initRenderer(gl);
+    const renderer = this.game.renderer;
+    if (renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer) this._initRenderer(renderer);
     // Enabled from preload() or create(): the scene's start event has already fired.
     const status = this.scene.sys.settings.status;
     if (status >= Phaser.Scenes.START && status < Phaser.Scenes.SHUTDOWN) this._startRun();
@@ -243,17 +239,12 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     this._applyView();
   }
 
-  _initRenderer(gl: WebGLRenderingContext): void {
-    if (this.renderer) return;
-    const globalPlugin = this.pluginManager.get('TwoPointFivePlugin') as TwoPointFivePlugin | null;
-    const tpf = globalPlugin?.TPF ? globalPlugin.TPF : TPF;
-    this.renderer = new tpf.Renderer(gl, this.game.renderer as Phaser.Renderer.WebGL.WebGLRenderer);
+  _initRenderer(phaserRenderer: Phaser.Renderer.WebGL.WebGLRenderer): void {
+    this.renderer = new TPF.Renderer(phaserRenderer);
     this.renderer.whiteTexture = this._getTextureWrapper('__WHITE');
     const view = this._resolveCurrentView();
-    this.renderer.setSize(view.internal.width, view.internal.height);
-    this.camera = new tpf.PerspectiveCamera(view.fov.vertical, view.aspect, view.near, view.far);
-    this.camera.depthTest = true;
-    this.gameState = new tpf.GameState(this._getGameContext());
+    this.camera = new TPF.PerspectiveCamera(view.fov.vertical, view.aspect, view.near, view.far);
+    this.gameState = new TPF.GameState(this._getGameContext());
     this._applyView();
   }
 
@@ -322,9 +313,7 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     if (!this.getRenderer()) return null;
     const img = this._resolveSourceImage(imageOrTexture);
     if (!img) return null;
-    const globalPlugin = this.pluginManager.get('TwoPointFivePlugin') as TwoPointFivePlugin | null;
-    const tpf = globalPlugin?.TPF ? globalPlugin.TPF : TPF;
-    const expanded = tpf.expandSeams(img as HTMLImageElement, tilesize);
+    const expanded = TPF.expandSeams(img as HTMLImageElement, tilesize);
     // The seam-expanded canvas is registered with Phaser's TextureManager so the GL texture is
     // Phaser-managed (context-loss safe). Textures persist across scene restarts, so reuse the key.
     let texture: TPFTexture | null = null;
@@ -452,10 +441,6 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     }
 
     this.renderer.prepare();
-
-    const ctx = this.gameState.context;
-    ctx.tick = Math.min((this.game.loop.delta || 16) / 1000, this.maxTick);
-
     this.gameState.draw();
 
     // All GL state goes through Phaser's tracker, so it needs no restoring by hand, except for what

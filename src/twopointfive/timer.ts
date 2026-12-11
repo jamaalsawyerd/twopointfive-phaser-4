@@ -38,13 +38,13 @@ class TPFTimer {
     this.base = TPFTimer.time();
   }
 
-  /**
-   * Current time in seconds.
-   */
   static setTimeSource(source: (() => number) | null): void {
     TPFTimer.timeSource = source;
   }
 
+  /**
+   * Current time in seconds.
+   */
   static time(): number {
     if (TPFTimer.timeSource) {
       return TPFTimer.timeSource();

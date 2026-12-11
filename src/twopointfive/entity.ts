@@ -256,7 +256,7 @@ class TPFEntity {
         ? collisionMap.trace(this.pos.x, this.pos.y, mx, my, this.size.x, this.size.y)
         : {
             pos: { x: this.pos.x + mx, y: this.pos.y + my },
-            collision: { x: false, y: false, slope: false },
+            collision: { x: false, y: false },
             tile: { x: 0, y: 0 },
           };
     this.handleMovementTrace(res);

@@ -77,7 +77,7 @@ export interface TilesetInfo {
 /** Result of CollisionMap.trace() */
 export interface TraceResult {
   pos: Vec2;
-  collision: { x: boolean; y: boolean; slope: boolean };
+  collision: { x: boolean; y: boolean };
   tile: Vec2;
 }
 

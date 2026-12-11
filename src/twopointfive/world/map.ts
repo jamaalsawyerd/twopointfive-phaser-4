@@ -11,8 +11,6 @@ const DEG_TO_RAD = Math.PI / 180;
 
 /** Tile grid with tileset; yOffset flips for floor vs ceiling. */
 class Map {
-  static fixTileSeams = true;
-
   tilesize: number;
   data: number[][];
   tiles: ImageInfo;
