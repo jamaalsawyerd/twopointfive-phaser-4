@@ -217,9 +217,8 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
   /**
    * Switches the engine on for this scene: creates the renderer, camera and game state, and from then
    * on (including after restarts) runs entity updates, input, sound and the timer clock with the scene.
-   * Every scene gets a plugin instance, but only scenes that use the 2.5D world should pay for it, and
-   * only one should drive the shared TPFTimer clock and pointer-lock input, so nothing starts until a
-   * scene calls this. getRenderer(), createWorldImage(), loadLevel() and the other entry points call it.
+   * Every scene gets a plugin instance, but only scenes that use the 2.5D world should pay for it, or
+   * capture the mouse when clicked, so nothing starts until a scene calls this. getRenderer(), createWorldImage(), loadLevel() and the other entry points call it.
    */
   enable(): void {
     if (this._enabled) return;
@@ -237,6 +236,8 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
 
   /** Per-run state, torn down by shutdown() and set up again on every (re)start. */
   _startRun(): void {
+    this.scene.sys.events.off('preupdate', this._onScenePreUpdate, this);
+    this.scene.sys.events.on('preupdate', this._onScenePreUpdate, this);
     this.scene.sys.events.off('postupdate', this._onScenePostUpdate, this);
     this.scene.sys.events.on('postupdate', this._onScenePostUpdate, this);
     if (!this.inputController) this.inputController = new TwoPointFiveInputController(this.scene);
@@ -360,9 +361,16 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
   loadLevel(data: import('./types.ts').LevelData): void {
     this.enable();
     if (!this.gameState) return;
+    // The entities it spawns start timers, and a scene that has been loading may not have the clock.
+    this.timeController?.bind();
     this.gameState.context = this._getGameContext();
     this.gameState.sectorSize = this.sectorSize;
     this.gameState.loadLevel(data);
+  }
+
+  /** Another scene's clock may be bound: see TwoPointFiveTimeController. */
+  _onScenePreUpdate(): void {
+    this.timeController?.bind();
   }
 
   _onScenePostUpdate(_time: number, delta: number): void {
@@ -578,6 +586,7 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     this.worldImage = null;
     this._drawCamera?.destroy();
     this._drawCamera = null;
+    this.scene.sys.events.off('preupdate', this._onScenePreUpdate, this);
     this.scene.sys.events.off('postupdate', this._onScenePostUpdate, this);
     this.scene.scale.off('resize', this._onResize, this);
   }
