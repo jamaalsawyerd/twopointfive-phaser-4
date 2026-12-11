@@ -42,14 +42,7 @@ class LightMap {
       }
     }
 
-    // Convert number[][] to Color[][]
-    this.data = data.map((row) => row.slice()) as unknown as Color[][];
-    for (let y = 0; y < this.height; y++) {
-      for (let x = 0; x < this.width; x++) {
-        const tile = data[y][x];
-        (this.data[y] as unknown as Color[])[x] = tile && colors[tile - 1] ? colors[tile - 1] : this.white;
-      }
-    }
+    this.data = data.map((row) => row.map((tile) => (colors[tile - 1] as Color | undefined) ?? this.white));
   }
 
   getLight(x: number, y: number): Color {

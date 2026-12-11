@@ -98,19 +98,7 @@ class Quad {
   }
 
   setUV(x1: number, y1: number, x2: number, y2: number): void {
-    const v = this._verts;
-    v[3] = x1;
-    v[4] = y1;
-    v[12] = x2;
-    v[13] = y1;
-    v[21] = x1;
-    v[22] = y2;
-    v[30] = x2;
-    v[31] = y2;
-    v[39] = x1;
-    v[40] = y2;
-    v[48] = x2;
-    v[49] = y1;
+    Quad.setUVInBuffer(this._verts, 0, x1, y1, x2, y2);
   }
 
   setColor(c: Color): void {

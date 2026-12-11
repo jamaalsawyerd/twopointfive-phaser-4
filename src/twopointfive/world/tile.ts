@@ -38,22 +38,10 @@ class Tile {
   setTile(t: number): void {
     if (t === this.tile) return;
     this.tile = t;
-    const texW = this.image.textureWidth || this.image.width;
-    const texH = this.image.textureHeight || this.image.height;
-    const tileSpacing = this.image.seamsExpanded ? 2 : 0;
-    const cols = Math.floor(this.image.width / this.tileWidth);
-    const tx = t % cols;
-    const ty = Math.floor(t / cols);
-    const px = (tx * this.tileWidth + tx * tileSpacing) / texW;
-    const py = (ty * this.tileHeight + ty * tileSpacing) / texH;
-    const wx = this.tileWidth / texW;
-    const wy = this.tileHeight / texH;
-    const ix = this.image.seamsExpanded ? 0 : UV_INSET / texW;
-    const iy = this.image.seamsExpanded ? 0 : UV_INSET / texH;
-    // py measures from the image top; textures upload flipped (Phaser default), so mirror V.
-    this.quad.setUV(px + ix, 1 - (py + wy) + iy, px + wx - ix, 1 - py - iy);
+    this.setTileInBuffer(this.quad._verts, 0, t);
   }
 
+  /** Writes the texture coordinates of tile `t` for the quad at `offset` in a vertex buffer. */
   setTileInBuffer(buffer: Float32Array, offset: number, t: number): void {
     const texW = this.image.textureWidth || this.image.width;
     const texH = this.image.textureHeight || this.image.height;
@@ -67,6 +55,7 @@ class Tile {
     const wy = this.tileHeight / texH;
     const ix = this.image.seamsExpanded ? 0 : UV_INSET / texW;
     const iy = this.image.seamsExpanded ? 0 : UV_INSET / texH;
+    // py measures from the image top; textures upload flipped (Phaser default), so mirror V.
     Quad.setUVInBuffer(buffer, offset, px + ix, 1 - (py + wy) + iy, px + wx - ix, 1 - py - iy);
   }
 
