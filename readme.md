@@ -49,7 +49,7 @@ plugins: {
      inside its frame in the shader and doesn't need `REPEAT`, so the same texture still tiles there.
    - For animated tiles, fill `this.tpf.backgroundAnims` before loading the level:
      `this.tpf.backgroundAnims[tilesetName] = { [tileIndex]: new Animation(0.2, [4, 5, 6]) }`, with
-     `Animation` from `src/twopointfive/animation.ts` and `tileIndex` 0-based (the layer value minus 1).
+     `Animation` from `src/twopointfive/index.ts` and `tileIndex` 0-based (the layer value minus 1).
      The plugin advances them every frame.
    - Call `this.tpf.registerEntityClass('EntityTypeName', YourEntityClass)` before loading a level.
      Instead of a class you can register a factory, `(x, y, settings, context) => new YourEntityClass(...)`,

@@ -7,7 +7,6 @@ import type { TwoPointFiveScenePlugin } from '~/twopointfive/two-point-five-plug
 import { TwoPointFivePlugin } from '~/twopointfive/two-point-five-plugin.ts';
 import {
   WeaponGrenadeLauncher,
-  EntityGrenade,
   EntityGrenadeDirectional,
   EntityGrenadeExplosion,
   EntityBlastRadius,
@@ -28,8 +27,7 @@ import { HudMinimap } from '~/game/tpf/hud-minimap.ts';
 import type { MinimapLayer, MinimapMarkerStyle } from '~/game/tpf/hud-minimap.ts';
 import { WAVY_FILTER_NODE, FilterWavyRenderNode, WavyFilterController } from '~/game/filters/wavy-filter.ts';
 import WebFontFile from '~/game/util/web-font-file.ts';
-import type TPFEntity from '~/twopointfive/entity.ts';
-import type { ImageInfo, EntityContext, LevelData, TPFResolvedView, TPFViewConfig } from '~/twopointfive/types.ts';
+import type { ImageInfo, EntityFactory, LevelData, TPFResolvedView, TPFViewConfig } from '~/twopointfive/types.ts';
 import type { TPFSoundEntry } from '~/twopointfive/sound-controller.ts';
 import type Map from '~/twopointfive/world/map.ts';
 
@@ -258,32 +256,10 @@ export class MainScene extends Phaser.Scene {
         }
       : {};
 
-    tpf.registerEntityClass(
-      'EntityVoid',
-      EntityVoid as unknown as new (
-        x: number,
-        y: number,
-        settings: Record<string, unknown>,
-        context: EntityContext,
-      ) => TPFEntity,
-    );
-    tpf.registerEntityClass(
-      'EntityPlayer',
-      EntityPlayer as unknown as new (
-        x: number,
-        y: number,
-        settings: Record<string, unknown>,
-        context: EntityContext,
-      ) => TPFEntity,
-    );
+    tpf.registerEntityClass('EntityVoid', EntityVoid);
+    tpf.registerEntityClass('EntityPlayer', EntityPlayer);
 
-    const grenadeFactory = (
-      x: number,
-      y: number,
-      settings: Record<string, unknown>,
-      context: EntityContext,
-    ): TPFEntity => {
-      settings = settings;
+    const grenadeFactory: EntityFactory = (x, y, settings, context) => {
       settings.bounceSound = this._sounds.bounce;
       settings.explodeSound = this._sounds.explosion;
       settings.grenadeImage = this._weaponImages.grenade;
@@ -296,13 +272,7 @@ export class MainScene extends Phaser.Scene {
       return new EntityGrenadeDirectional(x, y, settings, context);
     };
 
-    const explosionFactory = (
-      x: number,
-      y: number,
-      settings: Record<string, unknown>,
-      context: EntityContext,
-    ): TPFEntity => {
-      settings = settings;
+    const explosionFactory: EntityFactory = (x, y, settings, context) => {
       settings.explosionImage = this._weaponImages.explosion;
       return new EntityGrenadeExplosion(x, y, settings, context);
     };
@@ -343,7 +313,7 @@ export class MainScene extends Phaser.Scene {
             shoot: this._sounds.shoot as { play(): void },
             empty: this._sounds.empty as { play(): void },
           },
-          EntityGrenade: grenadeFactory as unknown as typeof EntityGrenade,
+          EntityGrenade: grenadeFactory,
           onAmmoChange: (ammo: number) => {
             this.updateAmmoDisplay(ammo);
           },
@@ -734,25 +704,23 @@ export class MainScene extends Phaser.Scene {
     const roll = Math.random();
     if (roll < 1 / 3) {
       gs.spawnEntity(
-        ((x: number, y: number, settings: Record<string, unknown>, context: EntityContext) => {
-          settings = settings || {};
+        (x, y, settings, context) => {
           settings.healthImage = this._enemyImages.health;
           settings.pickupSound = this._sounds.pickup;
           settings.player = this._player;
           return new EntityHealthPickup(x, y, settings, context);
-        }) as unknown as new (x: number, y: number, s: Record<string, unknown>, c: EntityContext) => TPFEntity,
+        },
         pos.x,
         pos.y,
         {},
       );
     } else {
       gs.spawnEntity(
-        ((x: number, y: number, settings: Record<string, unknown>, context: EntityContext) => {
-          settings = settings || {};
+        (x, y, settings, context) => {
           settings.pickupSound = this._sounds.pickup;
           settings.animSheet = { image: this._weaponImages.grenadePickup, width: 32, height: 32 };
           return new EntityGrenadePickup(x, y, settings, context);
-        }) as unknown as new (x: number, y: number, s: Record<string, unknown>, c: EntityContext) => TPFEntity,
+        },
         pos.x,
         pos.y,
         {},
@@ -774,8 +742,7 @@ export class MainScene extends Phaser.Scene {
     }
 
     gs.spawnEntity(
-      ((x: number, y: number, settings: Record<string, unknown>, context: EntityContext) => {
-        settings = settings || {};
+      (x, y, settings, context) => {
         settings.blobSpawnImage = this._enemyImages.blobSpawn;
         settings.blobSpawnDirectionsImage = this._enemyImages.blobSpawnDirections;
         settings.blobImage = this._enemyImages.blob;
@@ -783,34 +750,22 @@ export class MainScene extends Phaser.Scene {
         settings.blobGibSound = this._sounds.blobGib;
         settings.player = this._player;
         settings.scene = this;
-        settings.EntityEnemyBlob = (
-          bx: number,
-          by: number,
-          bSettings: Record<string, unknown>,
-          bContext: EntityContext,
-        ) => {
-          bSettings = bSettings || {};
+        settings.EntityEnemyBlob = ((bx, by, bSettings, bContext) => {
           bSettings.blobImage = this._enemyImages.blob;
           bSettings.blobDirectionsImage = this._enemyImages.blobDirections;
           bSettings.blobGibImage = this._enemyImages.blobGib;
           bSettings.blobGibSound = this._sounds.blobGib;
           bSettings.player = this._player;
           bSettings.scene = this;
-          bSettings.EntityEnemyBlobGib = (
-            gx: number,
-            gy: number,
-            gSettings: Record<string, unknown>,
-            gContext: EntityContext,
-          ) => {
-            gSettings = gSettings || {};
+          bSettings.EntityEnemyBlobGib = ((gx, gy, gSettings, gContext) => {
             gSettings.blobGibImage = this._enemyImages.blobGib;
             return new EntityEnemyBlobGib(gx, gy, gSettings, gContext);
-          };
+          }) satisfies EntityFactory;
           // Directional in both B modes: with B off it shows one angle and steers like EntityEnemyBlob.
           return new EntityEnemyBlobDirectional(bx, by, bSettings, bContext);
-        };
+        }) satisfies EntityFactory;
         return new EntityEnemyBlobSpawnerDirectional(x, y, settings, context);
-      }) as unknown as new (x: number, y: number, s: Record<string, unknown>, c: EntityContext) => TPFEntity,
+      },
       spawnPos.x,
       spawnPos.y,
       {},

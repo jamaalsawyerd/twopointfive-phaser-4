@@ -4,11 +4,20 @@
  */
 import Phaser from 'phaser';
 import * as TPF from './index.ts';
-import type { ImageInfo, TilesetInfo, EntityContext, TPFTexture, TPFViewConfig, TPFResolvedView } from './types.ts';
+import type {
+  ImageInfo,
+  TilesetInfo,
+  EntityType,
+  LevelData,
+  TPFTexture,
+  TPFViewConfig,
+  TPFResolvedView,
+} from './types.ts';
 import { DEFAULT_VIEW_STATE, mergeViewConfig, resolveView } from './view.ts';
 import type { TPFViewState } from './view.ts';
 import type { LightMapPixels } from './world/light-map.ts';
 import type Renderer from './renderer/renderer.ts';
+import type { TPFMaterialConfig } from './renderer/tpf-quad-batch.ts';
 import type PerspectiveCamera from './renderer/perspective-camera.ts';
 import type GameState from './game.ts';
 import type { GameContext } from './game.ts';
@@ -17,7 +26,6 @@ import TwoPointFiveSoundController from './sound-controller.ts';
 import TwoPointFiveTimeController from './time-controller.ts';
 import TpfWorldImage from './world-image.ts';
 import type Animation from './animation.ts';
-import type TPFEntity from './entity.ts';
 
 // Augment Phaser.Scene so `this.tpf` is typed
 declare module 'phaser' {
@@ -76,10 +84,7 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
   renderer: Renderer | null;
   camera: PerspectiveCamera | null;
   gameState: GameState | null;
-  entityClasses: Record<
-    string,
-    new (x: number, y: number, settings: Record<string, unknown>, context: EntityContext) => TPFEntity
-  >;
+  entityClasses: Record<string, EntityType>;
   tilesets: Record<string, TilesetInfo>;
   lightMapPixels: Record<string, LightMapPixels>;
   _gameContext: GameContext | null;
@@ -277,11 +282,9 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     this._applyView();
   }
 
-  registerEntityClass(
-    typeName: string,
-    Class: new (x: number, y: number, settings: Record<string, unknown>, context: EntityContext) => TPFEntity,
-  ): void {
-    this.entityClasses[typeName] = Class;
+  /** Says what a level's entities of this type are made from: a class, or a factory that returns one. */
+  registerEntityClass(typeName: string, Type: EntityType): void {
+    this.entityClasses[typeName] = Type;
   }
 
   _resolveSourceImage(imageOrTexture: PhaserTextureInput): HTMLImageElement | HTMLCanvasElement | null {
@@ -341,7 +344,7 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
     this.lightMapPixels[name] = imageData;
   }
 
-  loadLevel(data: import('./types.ts').LevelData): void {
+  loadLevel(data: LevelData): void {
     this.enable();
     if (!this.gameState) return;
     // The entities it spawns start timers, and a scene that has been loading may not have the clock.
@@ -528,7 +531,7 @@ class TwoPointFiveScenePlugin extends Phaser.Plugins.ScenePlugin {
    * TPFQuadBatch render node. Apply it per entity via entity.setMaterial(key, uniforms).
    * The engine's fog is composed after the material body automatically.
    */
-  registerMaterial(key: string, config: import('./renderer/tpf-quad-batch.ts').TPFMaterialConfig): void {
+  registerMaterial(key: string, config: TPFMaterialConfig): void {
     this.getRenderer()?.registerMaterial(key, config);
   }
 

@@ -8,32 +8,46 @@ import TPFEntity from './entity.ts';
 import WallMap from './world/wall-map.ts';
 import Map from './world/map.ts';
 import LightMap from './world/light-map.ts';
+import type { LightMapPixels } from './world/light-map.ts';
 import CulledSectors from './world/culled-sectors.ts';
 import type { SectorGrid } from './world/culled-sectors.ts';
 import type Renderer from './renderer/renderer.ts';
 import type PerspectiveCamera from './renderer/perspective-camera.ts';
-import type { CollisionMapLike, LevelData, LayerData, EntityContext } from './types.ts';
+import type {
+  CollisionMapLike,
+  LevelData,
+  LayerData,
+  EntityClass,
+  EntityContext,
+  EntityType,
+  ImageInfo,
+} from './types.ts';
 import type Animation from './animation.ts';
 
 /** Injected into GameState and passed to entities; provides renderer, camera, tick, gravity, tilesets. */
 export interface GameContext {
   renderer: Renderer | null;
   camera: PerspectiveCamera | null;
-  entityClasses: Record<
-    string,
-    new (x: number, y: number, settings: Record<string, unknown>, context: EntityContext) => TPFEntity
-  >;
+  entityClasses: Record<string, EntityType>;
   backgroundAnims: Record<string, Record<number, Animation>>;
   gravity: number;
   tick: number;
-  getTileset?: (name: string) => import('./types.ts').ImageInfo | null;
-  getLightMapPixels?: (name: string) => import('./world/light-map.ts').LightMapPixels | null;
+  getTileset?: (name: string) => ImageInfo | null;
+  getLightMapPixels?: (name: string) => LightMapPixels | null;
   horizontalFov?: () => number;
 }
 
 /** Whether an entity has been killed; a function so the flag is re-read after calls that may set it. */
 function isKilled(entity: TPFEntity): boolean {
   return entity._killed;
+}
+
+/**
+ * Classes have a prototype; arrow-function factories do not. (Telling them apart by trying `new` and falling
+ * back on failure swallowed any error thrown inside an entity's constructor.)
+ */
+function isEntityClass(Type: EntityType): Type is EntityClass {
+  return 'prototype' in Type && !!Type.prototype;
 }
 
 /**
@@ -150,14 +164,7 @@ class GameState {
     }
   }
 
-  spawnEntity(
-    Type:
-      | (new (x: number, y: number, settings: Record<string, unknown>, context: EntityContext) => TPFEntity)
-      | ((x: number, y: number, settings: Record<string, unknown>, context: EntityContext) => TPFEntity),
-    x: number,
-    y: number,
-    settings: Record<string, unknown>,
-  ): TPFEntity {
+  spawnEntity(Type: EntityType, x: number, y: number, settings: Record<string, unknown>): TPFEntity {
     const ctx: EntityContext = {
       collisionMap: this.collisionMap,
       culledSectors: this.culledSectors,
@@ -168,22 +175,7 @@ class GameState {
       lightMap: this.lightMap,
       game: this,
     };
-    // Classes have a prototype; arrow-function factories do not. (Telling them apart by trying `new`
-    // and falling back on failure swallowed any error thrown inside an entity's constructor.)
-    const ent: TPFEntity =
-      'prototype' in Type && Type.prototype
-        ? new (Type as new (x: number, y: number, s: Record<string, unknown>, c: EntityContext) => TPFEntity)(
-            x,
-            y,
-            settings,
-            ctx,
-          )
-        : (Type as (x: number, y: number, s: Record<string, unknown>, c: EntityContext) => TPFEntity)(
-            x,
-            y,
-            settings,
-            ctx,
-          );
+    const ent = isEntityClass(Type) ? new Type(x, y, settings, ctx) : Type(x, y, settings, ctx);
     ent.init(x, y, settings);
     this.entities.push(ent);
     if (settings?.name) this.namedEntities[settings.name as string] = ent;
@@ -206,7 +198,7 @@ class GameState {
    * registerEntityClass apply). Returns null if no class is registered under that name.
    */
   spawnEntityByType(typeName: string, x: number, y: number, settings: Record<string, unknown> = {}): TPFEntity | null {
-    const Type = this.context.entityClasses[typeName] as (typeof this.context.entityClasses)[string] | undefined;
+    const Type = this.context.entityClasses[typeName] as EntityType | undefined;
     return Type ? this.spawnEntity(Type, x, y, settings) : null;
   }
 

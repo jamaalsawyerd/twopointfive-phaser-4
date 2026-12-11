@@ -11,7 +11,7 @@ import { wrapAngle, limit } from '~/twopointfive/util.ts';
 import DirectionalSprite, { DEFAULT_DIRECTION_ROWS } from './directional-sprite.ts';
 import type { DirectionRows } from './directional-sprite.ts';
 import EntityParticle from './particle.ts';
-import type { ImageInfo, EntityContext } from '~/twopointfive/types.ts';
+import type { ImageInfo, EntityContext, EntityType } from '~/twopointfive/types.ts';
 
 /** What blobs and spawners need from the scene: the kill counter, whether enemies are switched on, and whether blobs use 8 directions. */
 interface EnemyScene {
@@ -29,9 +29,7 @@ class EntityEnemyBlobSpawner extends TPFEntity {
   _blobGibSound: { play(): void } | null;
   _player: TPFEntity | null;
   _scene: EnemyScene | null;
-  EntityEnemyBlob:
-    | ((x: number, y: number, settings: Record<string, unknown>, context: EntityContext) => TPFEntity)
-    | null;
+  EntityEnemyBlob: EntityType | null;
 
   constructor(x: number, y: number, settings: Record<string, unknown> | null, context: Partial<EntityContext> | null) {
     super(x, y, settings, context);
@@ -95,17 +93,7 @@ class EntityEnemyBlobSpawner extends TPFEntity {
     if (this.currentAnim === this.anims.spawn && this.currentAnim.loopCount) {
       const game = this.context.game;
       if (game && this.EntityEnemyBlob) {
-        game.spawnEntity(
-          this.EntityEnemyBlob as unknown as new (
-            x: number,
-            y: number,
-            s: Record<string, unknown>,
-            c: EntityContext,
-          ) => TPFEntity,
-          this.pos.x,
-          this.pos.y,
-          this.blobSettings(),
-        );
+        game.spawnEntity(this.EntityEnemyBlob, this.pos.x, this.pos.y, this.blobSettings());
       }
       this.kill();
     }
@@ -141,9 +129,7 @@ class EntityEnemyBlob extends TPFEntity {
   _blobGibSound: { play(): void } | null;
   _player: TPFEntity | null;
   _scene: EnemyScene | null;
-  EntityEnemyBlobGib:
-    | ((x: number, y: number, settings: Record<string, unknown>, context: EntityContext) => TPFEntity)
-    | null;
+  EntityEnemyBlobGib: EntityType | null;
 
   constructor(x: number, y: number, settings: Record<string, unknown> | null, context: Partial<EntityContext> | null) {
     super(x, y, settings, context);
@@ -215,17 +201,7 @@ class EntityEnemyBlob extends TPFEntity {
       const cx = this.pos.x + this.size.x / 2;
       const cy = this.pos.y + this.size.y / 2;
       for (let i = 0; i < 20; i++) {
-        game.spawnEntity(
-          this.EntityEnemyBlobGib as unknown as new (
-            x: number,
-            y: number,
-            s: Record<string, unknown>,
-            c: EntityContext,
-          ) => TPFEntity,
-          cx,
-          cy,
-          {},
-        );
+        game.spawnEntity(this.EntityEnemyBlobGib, cx, cy, {});
       }
     }
     if (this._blobGibSound) this._blobGibSound.play();

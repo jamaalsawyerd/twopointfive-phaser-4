@@ -266,10 +266,23 @@ export interface TPFResolvedView {
   far: number;
 }
 
-/** Entity factory type */
+export type EntityClass = new (
+  x: number,
+  y: number,
+  settings: Record<string, unknown>,
+  context: EntityContext,
+) => TPFEntity;
+
+/**
+ * Makes an entity, e.g. to add images or sounds to its settings. Write it as an arrow function: anything with
+ * a prototype is taken for a class.
+ */
 export type EntityFactory = (
   x: number,
   y: number,
   settings: Record<string, unknown>,
   context: EntityContext,
 ) => TPFEntity;
+
+/** What entities can be spawned from: their class, or a factory. */
+export type EntityType = EntityClass | EntityFactory;

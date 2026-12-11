@@ -10,7 +10,7 @@ import type { DirectionRows } from './directional-sprite.ts';
 import TPFEntity from '~/twopointfive/entity.ts';
 import { wrapAngle, limit } from '~/twopointfive/util.ts';
 import { Tile } from '~/twopointfive/world/tile.ts';
-import type { ImageInfo, EntityContext, TraceResult } from '~/twopointfive/types.ts';
+import type { ImageInfo, EntityContext, EntityType, TraceResult } from '~/twopointfive/types.ts';
 
 /** What a directional grenade needs from the scene: whether sprites use their 8 directions. */
 interface SpriteScene {
@@ -18,17 +18,12 @@ interface SpriteScene {
 }
 
 export interface GrenadeLauncherOpts extends WeaponOpts {
-  EntityGrenade?: new (
-    x: number,
-    y: number,
-    settings: Record<string, unknown>,
-    context: EntityContext,
-  ) => TPFEntity | ((x: number, y: number, settings: Record<string, unknown>, context: EntityContext) => TPFEntity);
+  EntityGrenade?: EntityType;
 }
 
 /** Grenade launcher: spawns EntityGrenade with angle; depleted() plays empty sound. */
 class WeaponGrenadeLauncher extends Weapon {
-  EntityGrenade: GrenadeLauncherOpts['EntityGrenade'] | null;
+  EntityGrenade: EntityType | null;
 
   constructor(opts?: GrenadeLauncherOpts) {
     opts = opts || {};
@@ -64,17 +59,7 @@ class WeaponGrenadeLauncher extends Weapon {
 
   shoot(x: number, y: number, angle: number): void {
     if (this.gameState && this.EntityGrenade) {
-      this.gameState.spawnEntity(
-        this.EntityGrenade as unknown as new (
-          x: number,
-          y: number,
-          s: Record<string, unknown>,
-          c: EntityContext,
-        ) => TPFEntity,
-        x,
-        y,
-        { angle: angle },
-      );
+      this.gameState.spawnEntity(this.EntityGrenade, x, y, { angle: angle });
     }
     this.currentAnim = this.anims.shoot.rewind();
     if (this.sounds.shoot) this.sounds.shoot.play();
@@ -96,12 +81,8 @@ class EntityGrenade extends TPFEntity {
   _explodeSound: { play(): void } | null;
   _grenadeImage: ImageInfo | null;
   _explosionImage: ImageInfo | null;
-  EntityGrenadeExplosion:
-    | ((x: number, y: number, settings: Record<string, unknown>, context: EntityContext) => TPFEntity)
-    | null;
-  EntityBlastRadius:
-    | (new (x: number, y: number, settings: Record<string, unknown>, context: EntityContext) => TPFEntity)
-    | null;
+  EntityGrenadeExplosion: EntityType | null;
+  EntityBlastRadius: EntityType | null;
 
   constructor(x: number, y: number, settings: Record<string, unknown> | null, context: Partial<EntityContext> | null) {
     super(x, y, settings, context);
@@ -174,19 +155,7 @@ class EntityGrenade extends TPFEntity {
         const ex = this.pos.x + Math.random() * this.explosionRadius * 2 - this.explosionRadius;
         const ey = this.pos.y + Math.random() * this.explosionRadius * 2 - this.explosionRadius;
         if (this.EntityGrenadeExplosion) {
-          game.spawnEntity(
-            this.EntityGrenadeExplosion as unknown as new (
-              x: number,
-              y: number,
-              s: Record<string, unknown>,
-              c: EntityContext,
-            ) => TPFEntity,
-            ex,
-            ey,
-            {
-              explosionImage: this._explosionImage,
-            },
-          );
+          game.spawnEntity(this.EntityGrenadeExplosion, ex, ey, { explosionImage: this._explosionImage });
         }
       }
 

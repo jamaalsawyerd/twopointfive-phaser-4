@@ -14,6 +14,7 @@ import CulledSectors from './world/culled-sectors.ts';
 import TPFEntity from './entity.ts';
 import GameState from './game.ts';
 import TPFTimer from './timer.ts';
+import Animation from './animation.ts';
 import { expandSeams } from './image.ts';
 import { toRad, limit } from './util.ts';
 
@@ -31,6 +32,7 @@ export {
   TPFEntity,
   GameState,
   TPFTimer,
+  Animation,
   expandSeams,
   toRad,
   limit,
