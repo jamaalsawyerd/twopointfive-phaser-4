@@ -43,6 +43,9 @@ class Animation {
   }
 
   update(): void {
+    // The clock starts again from 0 with each run of the scene, so an animation kept from the last one (or made
+    // before the engine started) would otherwise have to wait for it to catch up.
+    if (this.timer.delta() < 0) this.rewind();
     const frameTotal = Math.floor(this.timer.delta() / this.frameTime);
     this.loopCount = Math.floor(frameTotal / this.sequence.length);
     if (this.stop && this.loopCount > 0) {
