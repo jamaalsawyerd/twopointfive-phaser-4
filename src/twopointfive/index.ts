@@ -15,7 +15,7 @@ import TPFEntity from './entity.ts';
 import GameState from './game.ts';
 import TPFTimer from './timer.ts';
 import { expandSeams } from './image.ts';
-import { toRad, limit, extend } from './util.ts';
+import { toRad, limit } from './util.ts';
 
 export {
   CollisionMap,
@@ -34,5 +34,4 @@ export {
   expandSeams,
   toRad,
   limit,
-  extend,
 };

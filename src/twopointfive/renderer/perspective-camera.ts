@@ -3,6 +3,7 @@
  * World is 2D (x,y); camera stores x,y in position[0],[2] and rotation for look direction (yaw in rotation[1]).
  */
 import { vec3, mat4 } from 'gl-matrix';
+import { toRad } from '~/twopointfive/util.ts';
 
 /** View and projection matrices; setPosition/setRotation map game (x,y) into 3D view space. */
 class PerspectiveCamera {
@@ -13,13 +14,13 @@ class PerspectiveCamera {
   aspect: number;
   depthTest: boolean;
 
+  /** `fov` is the vertical field of view in degrees. */
   constructor(fov: number, aspect: number, near: number, far: number) {
     this._projection = mat4.create();
     this._view = mat4.create();
     this.position = vec3.create();
     this.rotation = vec3.create();
-    const fovRad = typeof fov === 'number' && fov.toRad ? fov.toRad() : fov;
-    mat4.perspective(this._projection, fovRad, aspect, near, far);
+    mat4.perspective(this._projection, toRad(fov), aspect, near, far);
     this.aspect = aspect;
     this.depthTest = true;
   }
@@ -39,8 +40,7 @@ class PerspectiveCamera {
   }
 
   updateProjection(fov: number, aspect: number, near: number, far: number): void {
-    const fovRad = typeof fov === 'number' && fov.toRad ? fov.toRad() : fov;
-    mat4.perspective(this._projection, fovRad, aspect, near, far);
+    mat4.perspective(this._projection, toRad(fov), aspect, near, far);
     this.aspect = aspect;
   }
 
