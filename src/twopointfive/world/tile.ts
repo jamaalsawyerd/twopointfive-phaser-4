@@ -80,6 +80,7 @@ interface AnimatedTileEntry {
   offset: number;
 }
 
+/** Tiles that share a texture, in one buffer. */
 class TileMesh {
   animatedTiles: AnimatedTileEntry[];
   length: number;

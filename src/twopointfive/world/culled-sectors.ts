@@ -5,8 +5,9 @@
 import type { Tile } from './tile.ts';
 import { TileMesh } from './tile.ts';
 import type Renderer from '~/twopointfive/renderer/renderer.ts';
-import type Map from './map.ts';
+import type TileMap from './map.ts';
 import type TPFEntity from '~/twopointfive/entity.ts';
+import type { TPFTexture } from '~/twopointfive/types.ts';
 
 interface Portal {
   x1: number;
@@ -21,7 +22,8 @@ interface Sector {
   x: number;
   y: number;
   portals: Portal[];
-  world: TileMesh;
+  /** The sector's tiles, one mesh per texture. */
+  world: TileMesh[];
   entities: Record<number, TPFEntity>;
 }
 
@@ -47,7 +49,7 @@ class CulledSectors {
   sectorsTraversed: number;
   _renderer: Renderer;
 
-  constructor(fillMap: Map, geometryMaps: Map[], sectorSize: number, renderer: Renderer) {
+  constructor(fillMap: TileMap, geometryMaps: TileMap[], sectorSize: number, renderer: Renderer) {
     this.sectorSize = sectorSize || 4;
     this.tilesize = fillMap.tilesize;
     this.sectors = {};
@@ -66,8 +68,10 @@ class CulledSectors {
   drawWorld(visibleSectors: Record<number, Sector>): void {
     const renderer = this._renderer;
     for (const s in visibleSectors) {
-      visibleSectors[s].world.updateAnimations();
-      renderer.pushMesh(visibleSectors[s].world);
+      for (const mesh of visibleSectors[s].world) {
+        mesh.updateAnimations();
+        renderer.pushMesh(mesh);
+      }
     }
   }
 
@@ -209,7 +213,7 @@ class CulledSectors {
     return narrowedFrustum;
   }
 
-  generateSectors(sectorSize: number, fillMap: Map, geometryMaps: Map[]): void {
+  generateSectors(sectorSize: number, fillMap: TileMap, geometryMaps: TileMap[]): void {
     const tilesize = fillMap.tilesize;
     for (let x = sectorSize; x < fillMap.width; x += sectorSize) {
       let currentLength = 0;
@@ -251,7 +255,7 @@ class CulledSectors {
     }
   }
 
-  createSectorIfNeeded(x: number, y: number, maps: Map[]): Sector {
+  createSectorIfNeeded(x: number, y: number, maps: TileMap[]): Sector {
     if (!this.sectors[y]) this.sectors[y] = {};
     else if (this.sectors[y][x]) return this.sectors[y][x];
     const s = this.createSector(x, y, maps);
@@ -259,22 +263,26 @@ class CulledSectors {
     return s;
   }
 
-  createSector(x: number, y: number, maps: Map[]): Sector {
+  createSector(x: number, y: number, maps: TileMap[]): Sector {
     const tx = x * this.sectorSize;
     const ty = y * this.sectorSize;
     const tw = this.sectorSize;
     const th = this.sectorSize;
-    let tiles: Tile[] = [];
+    // A mesh draws with one texture, and each layer can have its own tileset.
+    const tilesByTexture = new Map<TPFTexture | null, Tile[]>();
     for (let i = 0; i < maps.length; i++) {
-      tiles = tiles.concat(maps[i].getTilesInRect(tx, ty, tw, th));
+      for (const tile of maps[i].getTilesInRect(tx, ty, tw, th)) {
+        const tiles = tilesByTexture.get(tile.quad.texture);
+        if (tiles) tiles.push(tile);
+        else tilesByTexture.set(tile.quad.texture, [tile]);
+      }
     }
-    const mesh = new TileMesh(tiles);
     return {
       id: this.numSectors++,
       x,
       y,
       portals: [],
-      world: mesh,
+      world: Array.from(tilesByTexture.values(), (tiles) => new TileMesh(tiles)),
       entities: {},
     };
   }
